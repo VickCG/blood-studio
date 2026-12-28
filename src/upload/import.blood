@@ -3,7 +3,7 @@ namespace studio
 const FIND_TABLE: str = "SELECT 1 FROM sqlite_schema WHERE lower(name) = lower(?1)"
 
 pub struct ImportPlan {
-    pub path: str
+    pub file: DatabaseFile
     pub table: str
     pub rows: Vec<Vec<bsqlite.OwnedVal>>
     pub shape: CsvShape
@@ -100,7 +100,7 @@ fn fill_table(mut db: bsqlite.Database, plan: ImportPlan)
 
 fn create_table(plan: ImportPlan)
     -> bool needs { std.sys.Fs } fails { bsqlite.Error } {
-    let db = bsqlite.Database.open_rw(plan.path)?
+    let db = bsqlite.Database.open_rw_with_key(plan.file.path, plan.file.key)?
     defer bsqlite.Database.close(move db)
     fill_table(mut db, plan)?
 }
@@ -121,7 +121,7 @@ fn import_csv(settings: Settings, call: Call)
     if !is_table_name(call.table) { fail reject_input("invalid table name") }
     let shape = scan_shape(call.body.view_of())?
     let plan = ImportPlan {
-        path: "${settings.data_dir}/${call.database}",
+        file: locate_database(settings, call.database),
         table: call.table.clone(),
         rows: convert_rows(call.body.view_of(), shape)?,
         shape: move shape

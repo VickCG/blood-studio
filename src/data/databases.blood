@@ -1,11 +1,20 @@
 namespace studio
 
+pub struct DatabaseFile {
+    pub path: str
+    pub key: std.crypto.SipKey
+}
+
+fn locate_database(settings: Settings, name: str) -> DatabaseFile {
+    DatabaseFile { path: "${settings.data_dir}/$name", key: settings.hash_key }
+}
+
 fn database_path(settings: Settings, name: str)
-    -> str needs { std.sys.Fs } fails { Failure } {
+    -> DatabaseFile needs { std.sys.Fs } fails { Failure } {
     if !is_database_name(name) { fail reject_input("invalid database name") }
-    let path = "${settings.data_dir}/$name"
-    if !is_file(path) { fail reject_missing("unknown database") }
-    path
+    let file = locate_database(settings, name)
+    if !is_file(file.path) { fail reject_missing("unknown database") }
+    file
 }
 
 fn is_file(path: str) -> bool needs { std.sys.Fs } {

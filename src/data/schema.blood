@@ -2,8 +2,8 @@ namespace studio
 
 const LIST_TABLES: str = "SELECT name, type FROM sqlite_schema WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name"
 
-fn describe_tables(path: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
-    let selection = Selection { path: path.clone(), sql: LIST_TABLES, params: [], limit: MAX_RESULT_ROWS }
+fn describe_tables(file: DatabaseFile) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let selection = Selection { file: file.clone(), sql: LIST_TABLES, params: [], limit: MAX_RESULT_ROWS }
     let out = std.bytes.Bytes.new()
     out.push_byte('{')
     write_selection(mut out, selection)?
@@ -11,10 +11,10 @@ fn describe_tables(path: str) -> str needs { std.sys.Fs, std.sys.Clock } fails {
     finish_json(move out)?
 }
 
-fn describe_columns(path: str, table: str)
+fn describe_columns(file: DatabaseFile, table: str)
     -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     let sql = "SELECT * FROM ${quote_identifier(table)} LIMIT 100"
-    let selection = Selection { path: path.clone(), sql: sql, params: [], limit: 100 }
+    let selection = Selection { file: file.clone(), sql: sql, params: [], limit: 100 }
     let out = std.bytes.Bytes.new()
     out.push_byte('{')
     write_selection(mut out, selection)?

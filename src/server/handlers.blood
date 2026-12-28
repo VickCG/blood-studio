@@ -76,6 +76,6 @@ fn handle_change(settings: Settings, call: Call)
 fn table_info(settings: Settings, body: [u8])
     -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     let document = parse_document(body)?
-    let path = database_path(settings, require_text(document.root(), "database")?)?
-    describe_columns(path, require_text(document.root(), "table")?)?
+    let file = database_path(settings, require_text(document.root(), "database")?)?
+    describe_columns(file, require_text(document.root(), "table")?)?
 }

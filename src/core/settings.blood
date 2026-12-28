@@ -8,6 +8,7 @@ pub struct Settings {
     pub is_exposed: bool
     pub admin_token: str
     pub viewer_token: str
+    pub hash_key: std.crypto.SipKey
 }
 
 @derive(Copy, Eq)

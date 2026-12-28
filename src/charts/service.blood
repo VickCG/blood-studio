@@ -31,7 +31,7 @@ fn load_chart_input(settings: Settings, call: Call)
 }
 
 fn dataset_path(settings: Settings, dataset: str)
-    -> str needs { std.sys.Fs } fails { Failure } {
+    -> DatabaseFile needs { std.sys.Fs } fails { Failure } {
     let parsed = parse_stored(dataset)?
     database_path(settings, require_text(parsed.root(), "database")?)?
 }
@@ -42,7 +42,7 @@ fn chart_data(settings: Settings, call: Call)
     let clauses = Clauses { conditions: [], params: [] }
     let sql = build_chart_sql(input, mut clauses)?
     let selection = Selection {
-        path: dataset_path(settings, input.dataset)?,
+        file: dataset_path(settings, input.dataset)?,
         sql: sql.clone(),
         params: clauses.params.clone(),
         limit: read_row_limit(input.spec)?
@@ -75,7 +75,7 @@ fn dataset_data(settings: Settings, call: Call)
     let key = ObjectKey { kind: "dataset", id: require_number(request.root(), "dataset")? }
     let dataset = load_body(settings, key)?
     let selection = Selection {
-        path: dataset_path(settings, dataset)?,
+        file: dataset_path(settings, dataset)?,
         sql: dataset_query(dataset, read_text(request.root(), "column"))?,
         params: [],
         limit: DEFAULT_CHART_ROWS

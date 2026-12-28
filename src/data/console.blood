@@ -28,7 +28,7 @@ fn run_console(settings: Settings, body: [u8])
 fn run_preview(settings: Settings, request: QueryRequest)
     -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     let selection = Selection {
-        path: database_path(settings, request.database)?,
+        file: database_path(settings, request.database)?,
         sql: request.sql.clone(),
         params: [],
         limit: request.limit

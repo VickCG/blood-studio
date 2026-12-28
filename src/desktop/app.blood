@@ -4,7 +4,7 @@ const WINDOW_WIDTH: f32 = 1200.0
 const WINDOW_HEIGHT: f32 = 760.0
 
 pub fn run_desktop() -> u8
-    needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, ui.WindowHost } {
+    needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Random, ui.WindowHost } {
     try {
         let settings = read_settings(keep_app_arguments(std.os.args()))?
         prepare_store(settings)?

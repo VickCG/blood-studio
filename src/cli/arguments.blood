@@ -38,7 +38,16 @@ fn parse_port(value: str) -> u16 fails { StartupError } {
     port.to_u16()
 }
 
-fn read_settings(arguments: Vec<str>) -> Settings needs { std.sys.Env } fails { StartupError } {
+fn draw_hash_key() -> std.crypto.SipKey needs { std.sys.Random } fails { StartupError } {
+    try {
+        std.crypto.SipKey.random()?
+    } catch {
+        _ => { fail StartupError { message: "E_RANDOM: the system gave no random bytes" } }
+    }
+}
+
+fn read_settings(arguments: Vec<str>)
+    -> Settings needs { std.sys.Env, std.sys.Random } fails { StartupError } {
     let settings = Settings {
         data_dir: "",
         runs_dir: "",
@@ -46,7 +55,8 @@ fn read_settings(arguments: Vec<str>) -> Settings needs { std.sys.Env } fails { 
         port: DEFAULT_PORT,
         is_exposed: false,
         admin_token: std.sys.Env.var("STUDIO_TOKEN") ?? "",
-        viewer_token: std.sys.Env.var("STUDIO_VIEWER_TOKEN") ?? ""
+        viewer_token: std.sys.Env.var("STUDIO_VIEWER_TOKEN") ?? "",
+        hash_key: draw_hash_key()?
     }
     let index: u64 = 0
     while index < arguments.len() {
