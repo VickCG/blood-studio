@@ -4,6 +4,7 @@ pub struct Settings {
     pub data_dir: str
     pub runs_dir: str
     pub web_dir: str
+    pub etl_path: str
     pub port: u16
     pub is_exposed: bool
     pub admin_token: str

@@ -1,0 +1,23 @@
+namespace studio
+
+test "only exit codes 0 and 3 count as completed runs" {
+    assert name_status(.Some(0)) == "succeeded"
+    assert name_status(.Some(3)) == "rejected"
+    assert name_status(.Some(2)) == "failed"
+    assert name_status(.None) == "failed"
+}
+
+test "a missing count stays null instead of becoming zero" {
+    let counts = read_counts("{\"rows\":0}")
+    assert counts.rows is .Int(0)
+    assert counts.rejected is .Null
+    assert read_counts("not a report").rows is .Null
+}
+
+test "a long diagnostic is cut at the limit and marked" {
+    let long = std.text.repeat("é", MAX_DIAGNOSTIC_BYTES)
+    let kept = bounded_diagnostic(long)
+    assert kept.len() <= MAX_DIAGNOSTIC_BYTES + TRUNCATION_MARK.len()
+    assert kept.ends_with(TRUNCATION_MARK)
+    assert bounded_diagnostic("short") == "short"
+}

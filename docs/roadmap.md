@@ -74,5 +74,7 @@ These come from reading the package sources and documentation, not from running 
 | `ui.desktop` is unsupported on Linux | No native file dialog or system notification there; paths are typed |
 | `ui` on Linux has no screen reader, horizontal scrolling or Wayland input method | Wide tables need column paging |
 | `ui` canvas draws at most 256 strokes and 128 triangles | Dense charts need triangle meshes or sampling |
-| `bsqlite` has no call that interrupts a running step | A time limit can only be checked between rows |
+| `bsqlite` has no call that interrupts a running step | A time limit can only be checked between rows, and a running query cannot be cancelled |
+| `bsqlite` does not support `EXPLAIN` or `EXPLAIN QUERY PLAN` | Query plan is blocked |
+| `pkg/parquet` sums and filters columns but has no call that returns rows | Parquet import is blocked |
 | Blood has no Intel macOS build | Development on those machines uses a Linux VM |

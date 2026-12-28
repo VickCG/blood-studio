@@ -2,6 +2,7 @@ namespace studio
 
 const CREATE_OBJECTS: str = "CREATE TABLE IF NOT EXISTS objects(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL)"
 const CREATE_HISTORY: str = "CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, database TEXT NOT NULL, sql TEXT NOT NULL, ran INTEGER NOT NULL)"
+const CREATE_PIPELINE_RUNS: str = "CREATE TABLE IF NOT EXISTS pipeline_runs(id INTEGER PRIMARY KEY AUTOINCREMENT, plan TEXT NOT NULL, started INTEGER NOT NULL, status TEXT NOT NULL, exit_code INTEGER, duration_ms INTEGER, rows INTEGER, rejected INTEGER, filtered INTEGER, error TEXT)"
 
 pub struct StoreRequest {
     pub sql: str
@@ -25,6 +26,7 @@ fn create_tables(path: str) needs { std.sys.Fs } fails { bsqlite.Error } {
     defer bsqlite.Database.close(move db)
     let _ = db.exec(CREATE_OBJECTS)?
     let _ = db.exec(CREATE_HISTORY)?
+    let _ = db.exec(CREATE_PIPELINE_RUNS)?
 }
 
 fn query_store(settings: Settings, request: StoreRequest)

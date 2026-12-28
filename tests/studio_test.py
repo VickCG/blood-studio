@@ -71,6 +71,30 @@ def studio(directory, extra=(), environment=None):
         process.stderr.close()
 
 
+FAKE_ETL = """#!/usr/bin/env python3
+import json, os, sys
+if any(name.startswith("STUDIO_") for name in os.environ):
+    sys.exit(9)
+mode = open(sys.argv[2]).read()
+if mode == "ok":
+    print(json.dumps({"rows": 10, "rejected": 0, "filtered": 1}))
+    sys.exit(0)
+if mode == "rejects":
+    print(json.dumps({"rows": 8, "rejected": 2}))
+    sys.exit(3)
+sys.stderr.write("E_PIPELINE: check config\\n")
+sys.exit(1)
+"""
+
+
+def run_plan(directory, mode, etl):
+    plan = directory / f"{mode}.json"
+    plan.write_text(mode)
+    command = [BINARY, "run", str(plan), "--data", str(directory / "data"), "--etl", str(etl)]
+    environment = {**os.environ, "STUDIO_TOKEN": "synthetic-token"}
+    return subprocess.run(command, env=environment, capture_output=True, text=True, timeout=30)
+
+
 def make_fixture(directory):
     (directory / "data").mkdir()
     (directory / "web").mkdir()
@@ -328,6 +352,39 @@ class RoleTest(unittest.TestCase):
         self.assertEqual(200, call(base, "GET", "/api/objects/dashboard", headers=viewer)[0])
         self.assertEqual(403, call(base, "GET", "/api/objects/query", headers=viewer)[0])
         self.assertEqual(403, call(base, "GET", "/api/databases", headers=viewer)[0])
+
+
+class PipelineRunTest(unittest.TestCase):
+    def test_runs_are_recorded_with_their_outcome(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            make_fixture(directory)
+            etl = directory / "fake-etl"
+            etl.write_text(FAKE_ETL)
+            etl.chmod(0o755)
+            self.check_exit_codes(directory, etl)
+            with studio(directory) as base:
+                status, result = call(base, "GET", "/api/pipeline-runs")
+            self.assertEqual(200, status, result)
+            self.check_record(result)
+
+    def check_exit_codes(self, directory, etl):
+        for mode, expected in (("ok", 0), ("rejects", 3), ("broken", 1)):
+            finished = run_plan(directory, mode, etl)
+            self.assertEqual(expected, finished.returncode, finished.stderr)
+        missing = run_plan(directory, "ok", directory / "absent-etl")
+        self.assertEqual(1, missing.returncode, missing.stderr)
+
+    def check_record(self, result):
+        summary = {"total": 4, "succeeded": 1, "rejected": 1, "failed": 2, "running": 0}
+        self.assertEqual(summary, result["summary"])
+        unstarted, broken, rejects, ok = result["runs"]
+        self.assertEqual((10, 0, 1), (ok["rows"], ok["rejected"], ok["filtered"]))
+        self.assertEqual((8, 2, None), (rejects["rows"], rejects["rejected"], rejects["filtered"]))
+        self.assertEqual((1, None), (broken["exitCode"], broken["rows"]))
+        self.assertIn("E_PIPELINE", broken["error"])
+        self.assertEqual((None, None), (unstarted["exitCode"], unstarted["durationMs"]))
+        self.assertIn("E_START", unstarted["error"])
 
 
 if __name__ == "__main__":

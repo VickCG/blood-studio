@@ -1,0 +1,85 @@
+namespace studio
+
+const INSERT_PIPELINE_RUN: str = "INSERT INTO pipeline_runs(plan, started, status) VALUES(?1, ?2, 'running') RETURNING id"
+const CLOSE_PIPELINE_RUN: str = "UPDATE pipeline_runs SET status = ?2, exit_code = ?3, duration_ms = ?4, rows = ?5, rejected = ?6, filtered = ?7, error = ?8 WHERE id = ?1 RETURNING id"
+const SELECT_PIPELINE_RUNS: str = "SELECT id, plan, started, status, exit_code, duration_ms, rows, rejected, filtered, error, CASE WHEN duration_ms > 0 THEN rows * 1000 / duration_ms END FROM pipeline_runs ORDER BY id DESC LIMIT ?1"
+const SUMMARIZE_PIPELINE_RUNS: str = "SELECT count(*), count(*) FILTER (WHERE status = 'succeeded'), count(*) FILTER (WHERE status = 'rejected'), count(*) FILTER (WHERE status = 'failed'), count(*) FILTER (WHERE status = 'running') FROM pipeline_runs"
+
+const RUN_FIELDS: [str; 11] = ["id", "plan", "started", "status", "exitCode", "durationMs", "rows", "rejected", "filtered", "error", "rowsPerSecond"]
+const SUMMARY_FIELDS: [str; 5] = ["total", "succeeded", "rejected", "failed", "running"]
+
+pub struct RunCounts {
+    pub rows: bsqlite.OwnedVal
+    pub rejected: bsqlite.OwnedVal
+    pub filtered: bsqlite.OwnedVal
+}
+
+pub struct RunOutcome {
+    pub status: str
+    pub exit_code: bsqlite.OwnedVal
+    pub duration_ms: bsqlite.OwnedVal
+    pub counts: RunCounts
+    pub error: str
+}
+
+fn open_run(settings: Settings, plan: str)
+    -> i64 needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let inserted = StoreRequest {
+        sql: INSERT_PIPELINE_RUN,
+        params: [bsqlite.OwnedVal.text(plan), bsqlite.OwnedVal.Int(now_seconds())]
+    }
+    let found = change_store(settings, inserted)?
+    if found.rows.len() == 0 { fail reject_storage() }
+    match found.rows[0].vals[0] {
+        .Int(id) => id
+        _ => { fail reject_storage() }
+    }
+}
+
+fn close_run(settings: Settings, id: i64, outcome: RunOutcome)
+    needs { std.sys.Fs } fails { Failure } {
+    let updated = StoreRequest {
+        sql: CLOSE_PIPELINE_RUN,
+        params: [
+            bsqlite.OwnedVal.Int(id),
+            bsqlite.OwnedVal.text(outcome.status),
+            outcome.exit_code.clone(),
+            outcome.duration_ms.clone(),
+            outcome.counts.rows.clone(),
+            outcome.counts.rejected.clone(),
+            outcome.counts.filtered.clone(),
+            bsqlite.OwnedVal.text(outcome.error)
+        ]
+    }
+    let _ = change_store(settings, updated)?
+}
+
+fn emit_fields(mut out: std.bytes.Bytes, names: [str], row: bsqlite.OutRow) {
+    out.push_byte('{')
+    for index in 0..names.len() {
+        if index > 0 { out.push_byte(',') }
+        push_quoted(mut out, names[index])
+        out.push_byte(':')
+        push_value(mut out, row.vals[index])
+    }
+    out.push_byte('}')
+}
+
+fn list_pipeline_runs(settings: Settings) -> str needs { std.sys.Fs } fails { Failure } {
+    let limit = bsqlite.OwnedVal.Int(MAX_HISTORY_ROWS.to_i64())
+    let found = query_store(settings, StoreRequest { sql: SELECT_PIPELINE_RUNS, params: [limit] })?
+    let summary = query_store(settings, StoreRequest { sql: SUMMARIZE_PIPELINE_RUNS, params: [] })?
+    if summary.rows.len() == 0 { fail reject_storage() }
+
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"summary\":")
+    emit_fields(mut out, SUMMARY_FIELDS, summary.rows[0])
+    out.push_str(",\"runs\":[")
+    for index in 0..found.rows.len() {
+        if index > 0 { out.push_byte(',') }
+        emit_fields(mut out, RUN_FIELDS, found.rows[index])
+        if out.len() > MAX_RESULT_BYTES { fail reject_oversized("too many runs to list") }
+    }
+    out.push_str("]}")
+    finish_json(move out)?
+}

@@ -51,6 +51,16 @@ The desktop app needs an X11 or Wayland session. The server listens on `http://1
 | `--port N` | Server only. Default 8787 |
 | `--all-interfaces` | Server only. Listen beyond this machine. Needs `STUDIO_TOKEN` |
 
+### Run a pipeline
+
+```sh
+./blood-studio run plans/sales.json --data data --etl /usr/local/bin/blood-etl
+```
+
+Studio starts `blood-etl run` in the folder of the plan, waits for it and records the result in `DIR/.studio.db`. `--etl` takes a command on `PATH` or an absolute path, and defaults to `blood-etl`. The exit code is the one Blood ETL returned. `GET /api/pipeline-runs` returns the recorded runs and their totals to an admin. The API cannot start a run.
+
+Blood ETL receives only `PATH`, `HOME` and the PostgreSQL connection variables, never the Studio tokens.
+
 | Environment variable | Meaning |
 | --- | --- |
 | `STUDIO_TOKEN` | Server admin token. When unset, everyone who can reach the server is an admin |

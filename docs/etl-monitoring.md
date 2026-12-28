@@ -1,6 +1,6 @@
 # ETL monitoring design
 
-What Studio can show about a Blood ETL run, from the source of Blood ETL at commit `c283edb`. Nothing here has been run from Studio yet.
+What Studio can show about a Blood ETL run, from the source of Blood ETL at commit `c283edb`. No Blood ETL binary has been run from Studio yet.
 
 ## What Blood ETL publishes
 
@@ -35,13 +35,19 @@ A run started outside Studio shows its counts only. File modification times coul
 
 ## Design
 
-Studio starts `blood-etl run PLAN` and `blood-etl inspect DIR`. For each run it starts, it stores in `.studio.db`:
+`blood-studio run PLAN` starts `blood-etl run` in the folder of the plan. The HTTP server answers one request at a time, so a run started through it would block every other request until the pipeline ended. The server only reads the history, and no network client can start a process.
 
-- plan path, output folder, start time and end time
-- exit code and the first 4 KB of standard error
-- the final counts from the standard output
+For each run Studio stores in `.studio.db`:
 
-This needs no change to Blood ETL and no write to its checkpoint files. It needs the `std.sys.Process` effect in Studio's run adapter, and the user confirms each run.
+- plan path, start time and duration
+- status, exit code and the first 4 KB of standard error
+- rows, rejected and filtered from the standard output. A count that Blood ETL did not print stays null
+
+A row is written as `running` before the process starts. It keeps that status if Studio is stopped before the pipeline ends.
+
+This needs no change to Blood ETL and no write to its checkpoint files. It uses the `std.sys.Process` effect, and typing the command is the confirmation. The output folder is not recorded, because it is inside the plan and Studio does not parse plans.
+
+The integration tests use a stand-in program. Studio has not been run against a Blood ETL binary yet.
 
 ## Changes to propose to Blood ETL
 
