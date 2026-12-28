@@ -1,0 +1,22 @@
+/// Probe: can a directory be opened and locked, as the ETL runner does for its output directory?
+namespace probe
+
+fn lock_directory() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let handle = std.sys.Fs.open(".", .Read)?
+    defer std.sys.Fs.close_quiet(move handle)
+    std.sys.Stdio.write_out("open directory: ok\n")?
+    std.sys.Fs.lock(handle, .ExclusiveNonBlocking)?
+    std.sys.Stdio.write_out("lock directory: ok\n")?
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    try {
+        lock_directory()?
+        0
+    } catch {
+        e => {
+            std.sys.Stdio.write_out("failed: $e\n")?
+            1
+        }
+    }
+}
