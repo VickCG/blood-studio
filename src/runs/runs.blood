@@ -49,6 +49,7 @@ fn list_runs(settings: Settings) -> str needs { std.sys.Fs } fails { Failure } {
     out.push_byte('[')
     for entry in list_entries(settings.runs_dir)? {
         if entry.kind is .Dir { append_run(mut out, settings.runs_dir, entry.name) }
+        if out.len() > MAX_RESULT_BYTES { fail reject_oversized("too many runs to list") }
     }
     out.push_byte(']')
     finish_json(move out)?

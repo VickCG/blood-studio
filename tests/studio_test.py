@@ -92,6 +92,14 @@ def make_fixture(directory):
     (directory / "runs" / "nightly" / "reject-0.jsonl").write_text('{"record":2}\n')
 
 
+def make_wide_rows(path):
+    database = sqlite3.connect(path)
+    database.execute("CREATE TABLE notes(note TEXT)")
+    database.executemany("INSERT INTO notes VALUES(?)", [("x" * 2_000_000,)] * 3)
+    database.commit()
+    database.close()
+
+
 class StudioTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -237,6 +245,34 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(200, self.get("/assets/app.js")[0])
         self.assertEqual(404, self.get("/assets/secret.js")[0])
         self.assertEqual(400, self.get("/assets/..%2fsecret.js")[0])
+
+
+class ByteLimitTest(unittest.TestCase):
+    def test_result_never_exceeds_the_byte_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            make_fixture(directory)
+            make_wide_rows(directory / "data" / "wide.db")
+            with studio(directory) as base:
+                self.check_rows(base, "SELECT note FROM notes", 2)
+                self.check_rows(base, "SELECT note || note || note FROM notes", 0)
+
+    def check_rows(self, base, sql, expected):
+        status, result = call(base, "POST", "/api/query", {"database": "wide.db", "sql": sql})
+        self.assertEqual(200, status, result)
+        self.assertEqual((expected, True), (len(result["rows"]), result["truncated"]))
+
+    def test_run_list_over_the_byte_limit_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            make_fixture(directory)
+            state = json.dumps({"pad": "x" * 65_000})
+            for index in range(70):
+                (directory / "runs" / f"run-{index}").mkdir()
+                (directory / "runs" / f"run-{index}" / "manifest.json").write_text(state)
+            with studio(directory) as base:
+                status, result = call(base, "GET", "/api/runs")
+                self.assertEqual((413, "E_LIMIT"), (status, result.get("code")), result)
 
 
 class RoleTest(unittest.TestCase):

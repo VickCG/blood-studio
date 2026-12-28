@@ -9,7 +9,7 @@ An item is checked only after it has been built and tested.
 - [x] `blood lint`, `blood test` and a release build pass on Linux with Blood 0.0.25
 - [x] The desktop app builds and opens under a virtual display
 - [x] Source and `package.lock` are in git
-- [ ] CI runs on GitHub
+- [x] CI runs on GitHub
 - [ ] A result and the run list are bounded by bytes while they are written
 - [x] A test proves that SQL Lab cannot change a database, including `ATTACH` and `PRAGMA`
 - [ ] Databases from untrusted sources are opened with a random hash key

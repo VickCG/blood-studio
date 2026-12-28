@@ -14,6 +14,10 @@ pub fn reject_missing(message: str) -> Failure {
     Failure { status: 404, code: "E_NOT_FOUND", message: message.clone() }
 }
 
+pub fn reject_oversized(message: str) -> Failure {
+    Failure { status: 413, code: "E_LIMIT", message: message.clone() }
+}
+
 pub fn reject_storage() -> Failure {
     Failure { status: 500, code: "E_STORAGE", message: "a file could not be read or written" }
 }

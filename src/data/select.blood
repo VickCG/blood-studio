@@ -61,17 +61,12 @@ fn emit_result(mut writer: ResultWriter, mut statement: bsqlite.Statement, mut d
     emit_columns(mut writer, statement)?
     writer.out.push_str(",\"rows\":[")
     while statement.step(mut db)? is .Row {
-        if is_full(writer) {
+        if writer.count >= writer.limit || !emit_bounded_row(mut writer, statement)? {
             writer.is_truncated = true
             break
         }
-        emit_row(mut writer, statement)?
     }
     writer.out.push_str("],\"truncated\":${writer.is_truncated}")
-}
-
-fn is_full(writer: ResultWriter) -> bool {
-    writer.count >= writer.limit || writer.out.len() >= MAX_RESULT_BYTES
 }
 
 fn emit_columns(mut writer: ResultWriter, statement: bsqlite.Statement)
@@ -84,14 +79,21 @@ fn emit_columns(mut writer: ResultWriter, statement: bsqlite.Statement)
     writer.out.push_byte(']')
 }
 
-fn emit_row(mut writer: ResultWriter, statement: bsqlite.Statement)
-    fails { bsqlite.Error } {
+fn emit_bounded_row(mut writer: ResultWriter, statement: bsqlite.Statement)
+    -> bool fails { bsqlite.Error } {
+    let start = writer.out.len()
     if writer.count > 0 { writer.out.push_byte(',') }
     writer.out.push_byte('[')
     for index in 0..statement.column_count() {
         if index > 0 { writer.out.push_byte(',') }
         push_value(mut writer.out, statement.column(index)?)
+        if writer.out.len() > MAX_RESULT_BYTES { break }
     }
     writer.out.push_byte(']')
+    if writer.out.len() > MAX_RESULT_BYTES {
+        writer.out.truncate(start)
+        return false
+    }
     writer.count += 1
+    true
 }

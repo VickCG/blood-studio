@@ -20,13 +20,18 @@ fn read_query_request(body: [u8]) -> QueryRequest fails { Failure } {
 fn run_console(settings: Settings, body: [u8])
     -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     let request = read_query_request(body)?
+    let reply = run_preview(settings, request)?
+    record_history(settings, request)?
+    reply
+}
+
+fn run_preview(settings: Settings, request: QueryRequest)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     let selection = Selection {
         path: database_path(settings, request.database)?,
         sql: request.sql.clone(),
         params: [],
         limit: request.limit
     }
-    let reply = reply_selection(selection)?
-    record_history(settings, request)?
-    reply
+    reply_selection(selection)?
 }
