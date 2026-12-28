@@ -12,14 +12,15 @@ A local-first workspace for exploring data and monitoring [Blood ETL](https://gi
 | --- | --- |
 | Data sources | SQLite files (`.db`, `.sqlite`, `.sqlite3`) in one data folder, and CSV import into a new table |
 | SQL Lab | Pick a database or table, run a read-only query, page through the result, save the query, reopen one from history, save the result as a dataset |
-| Charts | Table, bar, line, pie and big number, with count, sum, average, minimum or maximum |
-| Dashboards | Create a dashboard and add up to 12 saved charts to it |
+| Charts | Table, bar, line, pie and big number, with count, sum, average, minimum or maximum, up to five saved filters and grouping by time from hours to years |
+| Dashboards | Create a dashboard, add up to 12 saved charts to it and filter what it shows |
+| Deleting | Datasets, charts, dashboards, queries and alerts, each after a confirmation |
 | Alerts | Compare the value of a query with a threshold. Checked when the page opens or on request |
 | ETL runs | Name, kind and saved state of each Blood ETL output folder |
 
 ### HTTP API
 
-The API reaches further than the desktop app in places: TSV and JSON Lines upload, chart data with group by, time grains and filters, rejected rows of a run, recorded pipeline runs, and optional admin and viewer tokens. No user interface for these ships yet.
+The API reaches further than the desktop app in places: TSV and JSON Lines upload, rejected rows of a run, recorded pipeline runs, and optional admin and viewer tokens. No user interface for these ships yet.
 
 ## Build
 
@@ -79,7 +80,7 @@ Blood ETL receives only `PATH`, `HOME` and the PostgreSQL connection variables, 
 ## Limitations
 
 - SQLite only. There is no PostgreSQL, MySQL or warehouse connection.
-- Charts have no filters, time grouping, area or scatter form yet. Dashboards cannot be resized or rearranged.
+- Charts have no area or scatter form yet. Dashboards cannot be resized or rearranged, and their filters are not saved.
 - Alerts are not scheduled and send no message.
 - The desktop app shows the first 8 columns of a result and does not scroll sideways. The query box is one line, and a query runs on the interface thread.
 - The server handles one request at a time and queries have no time limit, so a heavy query delays everyone.
