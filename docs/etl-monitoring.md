@@ -1,6 +1,6 @@
 # ETL monitoring design
 
-What Studio can show about a Blood ETL run, from the source of Blood ETL at commit `c283edb`. No Blood ETL binary has been run from Studio yet.
+What Studio can show about a Blood ETL run, from the source of Blood ETL at commit `c283edb`. The last section of the design says what has been run from Studio.
 
 ## What Blood ETL publishes
 
@@ -47,7 +47,7 @@ A row is written as `running` before the process starts. It keeps that status if
 
 This needs no change to Blood ETL and no write to its checkpoint files. It uses the `std.sys.Process` effect, and typing the command is the confirmation. The output folder is not recorded, because it is inside the plan and Studio does not parse plans.
 
-The integration tests use a stand-in program. Studio has not been run against a Blood ETL binary yet.
+The integration tests use a stand-in program. A local Blood ETL build was also run by hand on Linux x86-64, with version 2 pipeline plans that succeeded, rejected a row and failed validation. Status, exit code, counts and error line were recorded as above, and `rows` counts input rows, including filtered and rejected ones. Job, stream and table plans have not been tried.
 
 ## Changes to propose to Blood ETL
 

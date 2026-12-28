@@ -34,7 +34,7 @@ An item is checked only after it has been built and tested.
 
 Studio reads what Blood ETL publishes and runs its command line. It does not transform data or write checkpoints. The data behind each feature is listed in [ETL monitoring design](etl-monitoring.md).
 
-- [ ] Run a pipeline through the Blood ETL command line and record the result
+- [x] Run a pipeline through the Blood ETL command line and record the result
 - [ ] Pipeline overview and run history
 - [ ] Duration, throughput, success and failure rate
 - [ ] Error details, rejected rows as a table, log viewer
