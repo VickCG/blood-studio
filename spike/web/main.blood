@@ -1,0 +1,124 @@
+/// Spike: a Blood program in the VM serves a page that the Mac browser can use.
+/// Standard library only. One connection at a time, so an idle connection blocks the rest.
+namespace web
+
+pub const PORT: u16 = 8787
+
+pub const MAX_REQUEST: u64 = 65536
+
+pub const PAGE: str = "<!doctype html><meta charset=utf-8><title>Studio spike</title><h1>Studio spike</h1><textarea id=t rows=8 cols=60>city,code\nHanoi,001\nDa Nang,002</textarea><p><button id=b>Count</button><pre id=o></pre><script>b.onclick=async()=>{const r=await fetch('/count',{method:'POST',body:t.value});o.textContent=await r.text()}</script>"
+
+/// Rows are nonblank lines. Columns come from the first of them. Quoting is not handled.
+pub fn summary(text: str) -> str {
+    let rows: u64 = 0
+    let columns: u64 = 0
+    for line in text.split("\n") {
+        if line.trim().is_empty() {
+            continue
+        }
+        if rows == 0 {
+            for _ in line.split(",") {
+                columns += 1
+            }
+        }
+        rows += 1
+    }
+    "rows=$rows columns=$columns"
+}
+
+/// The announced body length, or 0 when the head names none.
+pub fn content_length(head: str) -> u64 {
+    for line in head.split("\r\n") {
+        if line.starts_with("Content-Length: ") {
+            let value = line.split(": ")
+            let length: u64 = 0
+            for part in value {
+                length = std.num.parse_u64(part.trim()) catch {
+                    std.Malformed { .. } => 0,
+                    std.Overflow { .. } => 0,
+                }
+            }
+            return length
+        }
+    }
+    0
+}
+
+/// The body once the whole request has arrived, `None` while bytes are still missing.
+pub fn body_of(request: str) -> Option<str> {
+    let head = ""
+    let body = ""
+    let part: u64 = 0
+    for piece in request.split("\r\n\r\n") {
+        if part == 0 {
+            head = piece.clone()
+        } else {
+            body.push(piece)
+        }
+        part += 1
+    }
+    if part < 2 || body.len() < content_length(head) {
+        return .None
+    }
+    .Some(body)
+}
+
+pub fn response(content_type: str, body: str) -> str {
+    "HTTP/1.1 200 OK\r\nContent-Type: $content_type; charset=utf-8\r\nContent-Length: ${body.len()}\r\nConnection: close\r\n\r\n$body"
+}
+
+pub fn reply_to(request: str, body: str) -> str {
+    if request.starts_with("POST /count ") {
+        return response("text/plain", summary(body))
+    }
+    response("text/html", PAGE)
+}
+
+/// Read one request and answer it, always closing `client`.
+pub fn answer(move client: std.os.Fd) needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    defer std.sys.Net.close_quiet(move client)
+    let rx = std.bytes.Bytes.with_capacity(MAX_REQUEST)
+    while rx.len() < MAX_REQUEST {
+        if std.sys.Net.recv_upto(client, mut rx, 4096)? == 0 {
+            return
+        }
+        let request = rx.to_str()?
+        if body_of(request) is .Some(body) {
+            std.sys.Net.send(client, reply_to(request, body))?
+            return
+        }
+    }
+}
+
+pub fn serve() needs { std.sys.Net } fails { std.sys.IoError } {
+    let listener = std.sys.Net.listen(
+        std.sys.SocketAddr.unspecified(PORT),
+        std.sys.ListenOptions {},
+    )?
+    defer std.sys.Net.close_quiet(move listener)
+    loop {
+        let client = std.sys.Net.accept(listener)?
+        answer(move client) catch {
+            std.sys.IoError { .. } => {},
+            std.Malformed { .. } => {},
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Net } {
+    try {
+        serve()?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}
+
+test "summary counts nonblank rows and header columns" {
+    assert summary("a,b,c\n1,2,3\n\n") == "rows=2 columns=3"
+}
+
+test "a request is complete only with its announced body" {
+    assert body_of("POST /count HTTP/1.1\r\nContent-Length: 3\r\n\r\nab") == .None
+    assert body_of("POST /count HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc") == .Some("abc")
+}
