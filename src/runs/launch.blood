@@ -79,7 +79,7 @@ fn name_status(exit_code: Option<u8>) -> str {
     "failed"
 }
 
-fn describe_outcome(output: std.sys.Output) -> RunOutcome {
+fn summarize_output(output: std.sys.Output) -> RunOutcome {
     let exit_code = read_exit_code(output.status)
     let stored: bsqlite.OwnedVal = if exit_code is .Some(code) {
         bsqlite.OwnedVal.Int(code.to_i64())
@@ -107,7 +107,7 @@ fn describe_start_failure() -> RunOutcome {
 
 fn launch_etl(command: std.sys.Command) -> RunOutcome needs { std.sys.Process } {
     try {
-        describe_outcome(std.sys.Process.run_status(command)?)
+        summarize_output(std.sys.Process.run_status(command)?)
     } catch {
         std.sys.IoError { .. } => describe_start_failure()
     }
