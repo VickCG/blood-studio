@@ -56,6 +56,8 @@ fn handle_data(settings: Settings, call: Call)
     if call.route == ROUTE_DATABASES { return list_databases(settings)? }
     if call.route == ROUTE_TABLES { return describe_tables(database_path(settings, call.database)?)? }
     if call.route == ROUTE_UPLOAD { return import_csv(settings, call)? }
+    if call.route == ROUTE_UPLOAD_TSV { return import_tsv(settings, call)? }
+    if call.route == ROUTE_UPLOAD_JSON_LINES { return import_json_lines(settings, call)? }
     if call.route == ROUTE_QUERY { return run_console(settings, call.body.view_of())? }
     if call.route == ROUTE_TABLE_INFO { return table_info(settings, call.body.view_of())? }
     if call.route == ROUTE_REJECTS { return list_rejects(settings, call.body.view_of())? }

@@ -222,6 +222,35 @@ class StudioTest(unittest.TestCase):
         status, result = call(base, "POST", "/api/databases/new.db/stores", text, headers)
         self.assertEqual((409, "E_EXISTS"), (status, result.get("code")), result)
 
+    def test_tsv_and_json_lines_upload(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            make_fixture(directory)
+            with studio(directory) as base:
+                self.check_tsv(base)
+                self.check_json_lines(base)
+
+    def check_tsv(self, base):
+        headers = {"Content-Type": "text/tab-separated-values"}
+        text = "code\tnote\n007\ta,b\n".encode()
+        status, result = call(base, "POST", "/api/databases/new.db/tabbed/tsv", text, headers)
+        self.assertEqual((200, 1), (status, result.get("rows")), result)
+        query = {"database": "new.db", "sql": "SELECT code, note FROM tabbed"}
+        self.assertEqual([["007", "a,b"]], call(base, "POST", "/api/query", query)[1]["rows"])
+
+    def check_json_lines(self, base):
+        headers = {"Content-Type": "application/x-ndjson"}
+        text = (b'{"id":1,"name":"","flag":true,"big":0.12345678901234567}\n'
+                b'{"id":2,"name":null,"flag":false,"big":1}\n')
+        status, result = call(base, "POST", "/api/databases/new.db/lines/jsonl", text, headers)
+        self.assertEqual((200, 2), (status, result.get("rows")), result)
+        query = {"database": "new.db", "sql": "SELECT id, name, flag, big FROM lines ORDER BY id"}
+        rows = call(base, "POST", "/api/query", query)[1]["rows"]
+        self.assertEqual([[1, "", "true", "0.12345678901234567"], [2, None, "false", "1"]], rows)
+        status, result = call(base, "POST", "/api/databases/new.db/mixed/jsonl",
+                              b'{"id":1}\n{"id":"1"}\n', headers)
+        self.assertEqual((400, "E_JSONL"), (status, result.get("code")), result)
+
     def test_history_records_queries(self):
         self.post("/api/query", {"database": "shop.db", "sql": "SELECT 'remember'"})
         status, history = self.get("/api/history")

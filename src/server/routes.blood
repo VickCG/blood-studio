@@ -18,6 +18,8 @@ const ROUTE_OBJECT_UPDATE: u32 = 26
 const ROUTE_OBJECT_DELETE: u32 = 27
 const ROUTE_REJECTS: u32 = 28
 const ROUTE_TABLE_INFO: u32 = 29
+const ROUTE_UPLOAD_TSV: u32 = 30
+const ROUTE_UPLOAD_JSON_LINES: u32 = 31
 const FIRST_ADMIN_ROUTE: u32 = 20
 
 fn register_public(mut builder: http.RouterBuilder) fails { http.RouteConflict } {
@@ -38,6 +40,8 @@ fn register_admin(mut builder: http.RouterBuilder) fails { http.RouteConflict } 
     builder.add(.Get, "/api/databases", ROUTE_DATABASES)?
     builder.add(.Get, "/api/databases/{database}", ROUTE_TABLES)?
     builder.add(.Post, "/api/databases/{database}/{table}", ROUTE_UPLOAD)?
+    builder.add(.Post, "/api/databases/{database}/{table}/tsv", ROUTE_UPLOAD_TSV)?
+    builder.add(.Post, "/api/databases/{database}/{table}/jsonl", ROUTE_UPLOAD_JSON_LINES)?
     builder.add(.Post, "/api/query", ROUTE_QUERY)?
     builder.add(.Get, "/api/history", ROUTE_HISTORY)?
     builder.add(.Post, "/api/objects/{kind}", ROUTE_OBJECT_CREATE)?

@@ -6,7 +6,7 @@ pub struct ImportPlan {
     pub file: DatabaseFile
     pub table: str
     pub rows: Vec<Vec<bsqlite.OwnedVal>>
-    pub shape: CsvShape
+    pub shape: TableShape
 }
 
 fn create_statement(plan: ImportPlan) -> str {
@@ -51,17 +51,28 @@ fn convert_record(record: csv.OwnedRecord, kinds: [ColumnKind])
     values
 }
 
-fn convert_rows(data: [u8], shape: CsvShape)
+fn convert_rows(data: [u8], shape: TableShape, options: csv.Options)
     -> Vec<Vec<bsqlite.OwnedVal>> fails { Failure } {
-    let cursor = csv.Cursor.new(csv.bom_len(data), 1)
+    let reader = open_reader(data, options)
     let record = csv.OwnedRecord.new()
-    let _ = next_row(mut cursor, data, mut record)?
+    let _ = next_row(mut reader, data, mut record)?
 
     let rows: Vec<Vec<bsqlite.OwnedVal>> = []
-    while next_row(mut cursor, data, mut record)? {
+    while next_row(mut reader, data, mut record)? {
         rows.push(convert_record(record, shape.kinds.view_of())?)
     }
     rows
+}
+
+pub struct TableData {
+    pub shape: TableShape
+    pub rows: Vec<Vec<bsqlite.OwnedVal>>
+}
+
+fn read_delimited(data: [u8], options: csv.Options) -> TableData fails { Failure } {
+    let shape = scan_shape(data, options)?
+    let rows = convert_rows(data, shape, options)?
+    TableData { shape: move shape, rows: move rows }
 }
 
 fn insert_row(mut statement: bsqlite.Statement, mut db: bsqlite.Database, row: [bsqlite.OwnedVal])
@@ -115,17 +126,41 @@ fn store_table(plan: ImportPlan) needs { std.sys.Fs } fails { Failure } {
     fail Failure { status: 409, code: "E_EXISTS", message: "a table with this name already exists" }
 }
 
-fn import_csv(settings: Settings, call: Call)
-    -> str needs { std.sys.Fs } fails { Failure } {
+fn check_target(call: Call) fails { Failure } {
     if !is_database_name(call.database) { fail reject_input("invalid database name") }
     if !is_table_name(call.table) { fail reject_input("invalid table name") }
-    let shape = scan_shape(call.body.view_of())?
+}
+
+fn publish_table(settings: Settings, call: Call, move data: TableData)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    let TableData { shape, rows } = move data
     let plan = ImportPlan {
         file: locate_database(settings, call.database),
         table: call.table.clone(),
-        rows: convert_rows(call.body.view_of(), shape)?,
+        rows: move rows,
         shape: move shape
     }
     store_table(plan)?
     "{\"rows\":${plan.shape.rows},\"columns\":${std.json.encode(plan.shape.names.clone())}}"
+}
+
+fn import_csv(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    check_target(call)?
+    let data = read_delimited(call.body.view_of(), csv.Options.rfc4180())?
+    publish_table(settings, call, move data)?
+}
+
+fn import_tsv(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    check_target(call)?
+    let data = read_delimited(call.body.view_of(), csv.Options.tsv())?
+    publish_table(settings, call, move data)?
+}
+
+fn import_json_lines(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    check_target(call)?
+    let data = read_json_lines(call.body.view_of())?
+    publish_table(settings, call, move data)?
 }

@@ -1,0 +1,143 @@
+namespace studio
+
+@derive(Copy, Eq)
+pub enum ValueFamily {
+    Absent
+    Number
+    Text
+    Encoded
+}
+
+pub struct JsonDraft {
+    pub shape: TableShape
+    pub families: Vec<ValueFamily>
+}
+
+fn reject_json(message: str) -> Failure {
+    Failure { status: 400, code: "E_JSONL", message: message.clone() }
+}
+
+fn parse_row(line: str) -> std.json.Doc fails { Failure } {
+    try {
+        std.json.Doc.parse(line)?
+    } catch {
+        std.json.Bad => { fail reject_json("a line is not valid JSON") }
+    }
+}
+
+fn decode_json_file(data: [u8]) -> str fails { Failure } {
+    try {
+        std.text.from_utf8_slice(data)?
+    } catch {
+        std.Malformed => { fail reject_json("the file is not valid UTF-8") }
+    }
+}
+
+fn split_rows(data: [u8]) -> Vec<str> fails { Failure } {
+    let rows: Vec<str> = []
+    for line in std.text.lines(decode_json_file(data)?) {
+        if line.trim() != "" { rows.push(line.clone()) }
+    }
+    if rows.len() == 0 { fail reject_json("the file is empty") }
+    rows
+}
+
+fn read_keys(line: str) -> Vec<str> fails { Failure } {
+    let document = parse_row(line)?
+    let root = document.root()
+    if !root.is_object() || root.len() == 0 { fail reject_json("every line must be an object with keys") }
+    let names: Vec<str> = []
+    let members = root.fields()
+    while members.next(root) is .Some(member) {
+        names.push(member.key_str())
+    }
+    names
+}
+
+fn name_columns(move names: Vec<str>) -> TableShape fails { Failure } {
+    try {
+        start_shape(move names)?
+    } catch {
+        error => { fail reject_json(error.message) }
+    }
+}
+
+fn start_draft(line: str) -> JsonDraft fails { Failure } {
+    let shape = name_columns(read_keys(line)?)?
+    let families: Vec<ValueFamily> = []
+    for _ in 0..shape.names.len() {
+        families.push(.Absent)
+    }
+    JsonDraft { shape: move shape, families: move families }
+}
+
+fn find_family(value: std.json.DocNode) -> ValueFamily {
+    if value.is_null() { return .Absent }
+    if value.is_number() { return .Number }
+    if value.is_str() { return .Text }
+    .Encoded
+}
+
+fn observe_value(mut draft: JsonDraft, index: u64, value: std.json.DocNode) fails { Failure } {
+    let family = find_family(value)
+    if family == .Absent { return }
+    let known = draft.families[index]
+    if known != .Absent && known != family {
+        fail reject_json("column ${draft.shape.names[index]} mixes numbers, text or other values")
+    }
+    draft.families[index] = family
+    let kind: ColumnKind = if family == .Number { classify(decode_field(value.raw_bytes())?) } else { .Text }
+    draft.shape.kinds[index] = merge_kinds(draft.shape.kinds[index], kind)
+}
+
+fn read_member(row: std.json.DocNode, name: str)
+    -> std.json.DocNode from { row } fails { Failure } {
+    if row.get(name) is .Some(value) { return value }
+    fail reject_json("row lacks the key $name")
+}
+
+fn observe_row(mut draft: JsonDraft, line: str) fails { Failure } {
+    let document = parse_row(line)?
+    let root = document.root()
+    draft.shape.rows += 1
+    if !root.is_object() || root.len() != draft.shape.names.len() {
+        fail reject_json("row ${draft.shape.rows} has different keys than the first row")
+    }
+    for index in 0..draft.shape.names.len() {
+        observe_value(mut draft, index, read_member(root, draft.shape.names[index])?)?
+    }
+}
+
+fn convert_value(value: std.json.DocNode, kind: ColumnKind)
+    -> bsqlite.OwnedVal fails { Failure } {
+    if value.is_null() { return bsqlite.OwnedVal.Null }
+    if value.as_str() is .Some(text) { return bsqlite.OwnedVal.text(text) }
+    let raw = decode_field(value.raw_bytes())?
+    if kind == .Text || kind == .Empty { return bsqlite.OwnedVal.text(raw) }
+    convert_number(raw, kind)
+}
+
+fn convert_row(line: str, shape: TableShape)
+    -> Vec<bsqlite.OwnedVal> fails { Failure } {
+    let document = parse_row(line)?
+    let root = document.root()
+    let values: Vec<bsqlite.OwnedVal> = []
+    for index in 0..shape.names.len() {
+        values.push(convert_value(read_member(root, shape.names[index])?, shape.kinds[index])?)
+    }
+    values
+}
+
+fn read_json_lines(data: [u8]) -> TableData fails { Failure } {
+    let lines = split_rows(data)?
+    let draft = start_draft(lines[0])?
+    for line in lines {
+        observe_row(mut draft, line)?
+    }
+    let JsonDraft { shape, .. } = move draft
+    let rows: Vec<Vec<bsqlite.OwnedVal>> = []
+    for line in lines {
+        rows.push(convert_row(line, shape)?)
+    }
+    TableData { shape: move shape, rows: move rows }
+}
