@@ -25,6 +25,7 @@ pub enum DeskMsg {
     Board(BoardMsg)
     Library(LibraryMsg)
     Alert(AlertMsg)
+    Remove(RemovalMsg)
 }
 
 pub struct ResultCell {
@@ -58,6 +59,7 @@ pub struct DeskState {
     pub board: BoardView
     pub library: QueryLibrary
     pub alert: AlertDraft
+    pub removal: Removal
 }
 
 fn empty_table() -> ResultTable {
@@ -78,7 +80,8 @@ fn new_desk_state(move settings: Settings) -> DeskState {
         chart: new_chart_draft(),
         board: new_board_view(),
         library: new_query_library(),
-        alert: new_alert_draft()
+        alert: new_alert_draft(),
+        removal: no_removal()
     }
 }
 

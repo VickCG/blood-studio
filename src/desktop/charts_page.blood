@@ -5,22 +5,29 @@ const PICKER_HEIGHT: f32 = 190.0
 
 fn draw_charts(state: DeskState, mut v: ui.View<DeskMsg>) {
     v.row("charts", ui.Box { h: .Fill, gap: 16.0 }) { mut v =>
-        draw_chart_library(state.chart, mut v)
-        v.col("builder", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
+        draw_chart_library(state, mut v)
+        v.col("builder", ui.Box { h: .Fill, gap: 8.0 }) { mut v =>
             draw_pickers(state.chart, mut v)
             draw_actions(state.chart, mut v)
-            draw_chart(state.result, mut v, ChartFrame { viz: state.chart.viz, width: 700.0, height: 360.0 })
+            draw_chart(state.result, mut v, ChartFrame { viz: state.chart.viz, width: 700.0, height: 240.0 })
         }
     }
 }
 
-fn draw_chart_library(draft: ChartDraft, mut v: ui.View<DeskMsg>) {
+fn draw_chart_library(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let draft = state.chart
     let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
     v.scroll("library", ui.Box { w: .Fixed { pt: LIST_WIDTH }, h: .Fill, gap: 4.0 }) { mut v =>
         v.text("datasets", "Datasets", muted)
         draw_dataset_list(draft, mut v)
+        v.col("drop-dataset", ui.Box {}) { mut v =>
+            draw_removal(state.removal, mut v, find_removal(draft.datasets, "dataset", draft.dataset))
+        }
         v.text("saved", "Saved charts", muted)
         draw_saved_list(draft, mut v)
+        v.col("drop-chart", ui.Box {}) { mut v =>
+            draw_removal(state.removal, mut v, find_removal(draft.saved, "chart", draft.open_id))
+        }
     }
 }
 
@@ -54,6 +61,7 @@ fn draw_pickers(draft: ChartDraft, mut v: ui.View<DeskMsg>) {
     v.row("pickers", ui.Box { h: .Fixed { pt: PICKER_HEIGHT }, gap: 16.0 }) { mut v =>
         draw_dimension_picker(draft, mut v)
         draw_measure_picker(draft, mut v)
+        draw_filter_picker(draft, mut v)
     }
 }
 
@@ -81,12 +89,35 @@ fn draw_measure_picker(draft: ChartDraft, mut v: ui.View<DeskMsg>) {
     }
 }
 
+fn draw_filter_picker(draft: ChartDraft, mut v: ui.View<DeskMsg>) {
+    v.scroll("where", ui.Box { w: .Fixed { pt: LIST_WIDTH }, h: .Fill, gap: 2.0 }) { mut v =>
+        v.label("Filter column")
+        for index in 0..draft.columns.len() {
+            let style = pick_style(draft.columns[index] == draft.filter.column)
+            v.row_ix(index, ui.Box {}) { mut v =>
+                let picked = draft.columns[index].clone()
+                ui.kit.button(mut v, "on", draft.columns[index], style, .Dark, .Chart(.Filter(.Column(move picked))))
+            }
+        }
+    }
+}
+
+fn draw_kinds(draft: ChartDraft, mut v: ui.View<DeskMsg>) {
+    v.row("kinds", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
+        ui.kit.segments(mut v, "aggregate", AGGREGATES, draft.aggregate, 330.0, .Dark) { index =>
+            .Chart(.PickAggregate(index))
+        }
+        ui.kit.segments(mut v, "viz", VIZ_KINDS, draft.viz, 330.0, .Dark) { index => .Chart(.PickViz(index)) }
+    }
+    ui.kit.segments(mut v, "grain", TIME_GRAINS, draft.grain, 480.0, .Dark) { index =>
+        .Chart(.PickGrain(index))
+    }
+}
+
 fn draw_actions(draft: ChartDraft, mut v: ui.View<DeskMsg>) {
     if draft.dataset == 0 { return }
-    ui.kit.segments(mut v, "aggregate", AGGREGATES, draft.aggregate, 420.0, .Dark) { index =>
-        .Chart(.PickAggregate(index))
-    }
-    ui.kit.segments(mut v, "viz", VIZ_KINDS, draft.viz, 420.0, .Dark) { index => .Chart(.PickViz(index)) }
+    draw_kinds(draft, mut v)
+    draw_filter_bar(draft.filter, mut v, .Chart)
     let boxed = field_style(mut v)
     v.row("save", ui.Box { gap: 8.0, align: .Center }) { mut v =>
         ui.kit.button(mut v, "preview", "Run", ui.kit.ButtonStyle { kind: .Primary }, .Dark, .Chart(.Preview))

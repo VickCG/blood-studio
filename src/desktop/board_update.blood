@@ -16,6 +16,7 @@ fn apply_board_msg(mut state: DeskState, move msg: BoardMsg)
         BoardMsg.Create => create_board(mut state)?
         BoardMsg.Open(index) => open_board(mut state, index)?
         BoardMsg.AddChart(index) => add_to_board(mut state, index)?
+        BoardMsg.Filter(filter) => filter_board(mut state, move filter)?
     }
 }
 
@@ -27,11 +28,21 @@ fn create_board(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails 
     state.board.boards = list_saved(state.settings, "dashboard")?
 }
 
+fn filter_board(mut state: DeskState, move msg: FilterMsg)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let is_applied = msg is .Add || msg is .Remove(_)
+    edit_filters(mut state.board.filter, move msg)?
+    if !is_applied || state.board.current == 0 { return }
+    let ids = read_board_ids(state)?
+    load_tiles(mut state, ids)
+}
+
 fn open_board(mut state: DeskState, index: u64)
     needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     if index >= state.board.boards.len() { return }
     state.board.current = state.board.boards[index].id
     state.board.title = state.board.boards[index].name.clone()
+    state.board.filter = new_filter_form()
     let body = state.board.boards[index].body.clone()
     load_tiles(mut state, read_chart_ids(body)?)
 }
@@ -70,7 +81,9 @@ fn read_tile(state: DeskState, id: u64)
     let item = find_chart(state.chart, id)?
     let spec = parse_stored(item.body)?
     let body = std.bytes.Bytes.new()
-    body.push_str("{\"chart\":$id}")
+    body.push_str("{\"chart\":$id,")
+    push_filters(mut body, state.board.filter.rules)
+    body.push_byte('}')
     let reply = chart_data(state.settings, data_call(move body))?
     Tile { name: item.name.clone(), viz: read_viz(spec.root()), table: read_result(reply)?, problem: "" }
 }

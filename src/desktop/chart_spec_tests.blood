@@ -1,0 +1,52 @@
+namespace studio
+
+fn filtered_draft() -> ChartDraft fails { Failure } {
+    let draft = new_chart_draft()
+    draft.dataset = 1
+    draft.dimension = "made"
+    draft.measure = "amount"
+    draft.aggregate = 1
+    draft.grain = 4
+
+    edit_filters(mut draft.filter, .Column("city"))?
+    edit_filters(mut draft.filter, .Value("Hanoi"))?
+    edit_filters(mut draft.filter, .Add)?
+    draft
+}
+
+test "the desktop chart spec groups by month and filters rows" {
+    let draft = filtered_draft()?
+    let spec = finish_json(encode_chart_spec(draft))?
+    let sql = chart_sql(spec)?
+
+    assert sql.starts_with("SELECT strftime('%Y-%m', `made`) AS `made`, SUM(`amount`)")
+    assert sql.contains("WHERE (`city` = ?) GROUP BY 1 ORDER BY 1")
+}
+
+test "saved filters are restored into the editor" {
+    let draft = filtered_draft()?
+    let spec = finish_json(encode_chart_spec(draft))?
+    let parsed = parse_stored(spec)?
+    let form = new_filter_form()
+
+    assert restore_filters(mut form, parsed.root())
+    assert form.rules.len() == 1
+    assert form.rules[0].column == "city"
+    assert form.rules[0].value == "Hanoi"
+}
+
+test "a filter the editor cannot show is reported" {
+    let parsed = parse_stored(r#"{"filters":[{"column":"n","op":"in","value":[1,2]}]}"#)?
+    let form = new_filter_form()
+
+    assert !restore_filters(mut form, parsed.root())
+    assert form.rules.len() == 0
+}
+
+test "a filter without a column is refused" {
+    let form = new_filter_form()
+    let refused = try edit_filters(mut form, .Add)
+
+    assert refused.is_err()
+    assert form.rules.len() == 0
+}

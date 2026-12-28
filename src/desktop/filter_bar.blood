@@ -1,0 +1,65 @@
+namespace studio
+
+const FILTER_OPS: [str; 5] = ["eq", "ne", "gt", "lt", "contains"]
+const MAX_FILTERS: u64 = 5
+
+@derive(Copy, Eq)
+pub enum FilterScope {
+    Chart
+    Board
+}
+
+pub enum FilterMsg {
+    Column(str)
+    Op(u64)
+    Value(str)
+    Add
+    Remove(u64)
+}
+
+pub struct FilterRule {
+    pub column: str
+    pub op: str
+    pub value: str
+}
+
+pub struct FilterForm {
+    pub column: str
+    pub op: u64
+    pub value: str
+    pub rules: Vec<FilterRule>
+}
+
+fn new_filter_form() -> FilterForm {
+    FilterForm { column: "", op: 0, value: "", rules: [] }
+}
+
+fn edit_filters(mut form: FilterForm, move msg: FilterMsg) fails { Failure } {
+    match move msg {
+        FilterMsg.Column(column) => form.column = move column
+        FilterMsg.Op(index) => form.op = index
+        FilterMsg.Value(value) => form.value = move value
+        FilterMsg.Add => add_rule(mut form)?
+        FilterMsg.Remove(index) => remove_rule(mut form, index)
+    }
+}
+
+fn add_rule(mut form: FilterForm) fails { Failure } {
+    if form.column.trim() == "" { fail reject_input("pick a column to filter") }
+    if form.rules.len() >= MAX_FILTERS { fail reject_input("up to $MAX_FILTERS filters are supported") }
+    let rule = FilterRule {
+        column: form.column.clone(),
+        op: FILTER_OPS[form.op].clone(),
+        value: form.value.clone()
+    }
+    form.rules.push(move rule)
+    form.value = ""
+}
+
+fn remove_rule(mut form: FilterForm, index: u64) {
+    let kept: Vec<FilterRule> = []
+    for position in 0..form.rules.len() {
+        if position != index { kept.push(form.rules[position].clone()) }
+    }
+    form.rules = move kept
+}

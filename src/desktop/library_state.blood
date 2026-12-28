@@ -25,20 +25,22 @@ pub struct QueryLibrary {
     pub history: Vec<SavedItem>
     pub import_path: str
     pub import_table: str
+    pub open_id: u64
 }
 
 pub struct AlertDraft {
     pub name: str
     pub threshold: str
     pub condition: u64
+    pub saved: Vec<SavedItem>
 }
 
 fn new_query_library() -> QueryLibrary {
-    QueryLibrary { saved: [], history: [], import_path: "", import_table: "" }
+    QueryLibrary { saved: [], history: [], import_path: "", import_table: "", open_id: 0 }
 }
 
 fn new_alert_draft() -> AlertDraft {
-    AlertDraft { name: "", threshold: "", condition: 0 }
+    AlertDraft { name: "", threshold: "", condition: 0, saved: [] }
 }
 
 fn encode_statement(state: DeskState) -> std.bytes.Bytes {

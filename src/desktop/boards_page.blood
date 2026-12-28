@@ -21,6 +21,9 @@ fn draw_board_library(state: DeskState, mut v: ui.View<DeskMsg>) {
         }
         ui.kit.button(mut v, "create", "Create", ui.kit.ButtonStyle { size: .Sm, fill: true }, .Dark, .Board(.Create))
         draw_board_list(state.board, mut v)
+        v.col("drop-board", ui.Box {}) { mut v =>
+            draw_removal(state.removal, mut v, find_removal(state.board.boards, "dashboard", state.board.current))
+        }
         v.text("add", "Add a saved chart", muted)
         draw_addable_list(state.chart, mut v)
     }
@@ -50,11 +53,20 @@ fn draw_tiles(board: BoardView, mut v: ui.View<DeskMsg>) {
     }
     let title = v.style(ui.Style { font: ui.Font.sized(18.0, ui.FACE_SEMIBOLD) })
     v.text("title", board.title, title)
+    draw_board_filter(board.filter, mut v)
     v.scroll("tiles", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
         for line in 0..(board.tiles.len() + 1) / 2 {
             v.row_ix(line, ui.Box { gap: 12.0 }) { mut v => draw_tile_pair(board, mut v, line * 2) }
         }
     }
+}
+
+fn draw_board_filter(form: FilterForm, mut v: ui.View<DeskMsg>) {
+    let boxed = field_style(mut v)
+    v.field("column", "Filter column", form.column, ui.FieldSpec { w: .Fixed { pt: 160.0 }, style: boxed }) { move name =>
+        .Board(.Filter(.Column(move name)))
+    }
+    draw_filter_bar(form, mut v, .Board)
 }
 
 fn draw_tile_pair(board: BoardView, mut v: ui.View<DeskMsg>, first: u64) {

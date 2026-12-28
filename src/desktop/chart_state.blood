@@ -2,6 +2,7 @@ namespace studio
 
 const AGGREGATES: [str; 5] = ["count", "sum", "avg", "min", "max"]
 const VIZ_KINDS: [str; 5] = ["table", "bar", "line", "pie", "number"]
+const TIME_GRAINS: [str; 7] = ["exact", "hour", "day", "week", "month", "quarter", "year"]
 
 pub enum ChartMsg {
     NameDataset(str)
@@ -15,6 +16,8 @@ pub enum ChartMsg {
     Preview
     Save
     Open(u64)
+    PickGrain(u64)
+    Filter(FilterMsg)
 }
 
 pub struct ChartDraft {
@@ -28,6 +31,9 @@ pub struct ChartDraft {
     pub measure: str
     pub viz: u64
     pub name: str
+    pub grain: u64
+    pub filter: FilterForm
+    pub open_id: u64
 }
 
 fn new_chart_draft() -> ChartDraft {
@@ -41,7 +47,10 @@ fn new_chart_draft() -> ChartDraft {
         aggregate: 0,
         measure: "",
         viz: 1,
-        name: ""
+        name: "",
+        grain: 0,
+        filter: new_filter_form(),
+        open_id: 0
     }
 }
 
@@ -62,21 +71,37 @@ fn encode_chart_spec(draft: ChartDraft) -> std.bytes.Bytes {
     out.push_str(",\"column\":")
     push_quoted(mut out, draft.measure)
     out.push_str("}]")
+    push_time(mut out, draft)
     push_order(mut out, draft)
+    out.push_byte(',')
+    push_filters(mut out, draft.filter.rules)
     out.push_byte('}')
     out
 }
 
 fn push_dimensions(mut out: std.bytes.Bytes, draft: ChartDraft) {
     out.push_byte('[')
-    if draft.dimension != "" && VIZ_KINDS[draft.viz] != "number" {
+    if is_grouped(draft) && draft.grain == 0 {
         push_quoted(mut out, draft.dimension)
     }
     out.push_byte(']')
 }
 
+fn is_grouped(draft: ChartDraft) -> bool {
+    draft.dimension != "" && VIZ_KINDS[draft.viz] != "number"
+}
+
+fn push_time(mut out: std.bytes.Bytes, draft: ChartDraft) {
+    if !is_grouped(draft) || draft.grain == 0 { return }
+    out.push_str(",\"time\":{\"column\":")
+    push_quoted(mut out, draft.dimension)
+    out.push_str(",\"grain\":")
+    push_quoted(mut out, TIME_GRAINS[draft.grain])
+    out.push_byte('}')
+}
+
 fn push_order(mut out: std.bytes.Bytes, draft: ChartDraft) {
-    if VIZ_KINDS[draft.viz] != "line" || draft.dimension == "" { return }
+    if VIZ_KINDS[draft.viz] != "line" || draft.dimension == "" || draft.grain != 0 { return }
     out.push_str(",\"order\":{\"by\":")
     push_quoted(mut out, draft.dimension)
     out.push_byte('}')

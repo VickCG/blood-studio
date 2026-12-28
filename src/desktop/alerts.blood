@@ -62,7 +62,8 @@ fn check_alerts(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails 
     table.columns.push("alert")
     table.columns.push("value")
     table.columns.push("status")
-    for alert in alerts {
+    state.alert.saved = move alerts
+    for alert in state.alert.saved {
         push_alert_row(mut table, state.settings, alert)
     }
     state.result = move table

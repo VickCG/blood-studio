@@ -18,7 +18,7 @@ fn draw_schema(state: DeskState, mut v: ui.View<DeskMsg>) {
         draw_database_list(state, mut v)
         v.text("tables", "Tables", muted)
         draw_table_list(state, mut v)
-        draw_saved_queries(state.library, mut v)
+        draw_saved_queries(state.library, mut v, state.removal)
         draw_history(state.library, mut v)
         draw_import(state.library, mut v)
     }

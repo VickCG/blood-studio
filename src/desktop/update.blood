@@ -14,12 +14,14 @@ fn update_desk(mut state: DeskState, move msg: DeskMsg)
         DeskMsg.Board(board) => update_board(mut state, move board)
         DeskMsg.Library(library) => update_library(mut state, move library)
         DeskMsg.Alert(alert) => update_alert(mut state, move alert)
+        DeskMsg.Remove(removal) => update_removal(mut state, move removal)
     }
 }
 
 fn show_page(mut state: DeskState, page: DeskPage)
     needs { std.sys.Fs, std.sys.Clock } {
     state.page = page
+    state.removal = no_removal()
     state.first_row = 0
     state.result = empty_table()
     match page {

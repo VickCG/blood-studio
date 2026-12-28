@@ -15,7 +15,7 @@ fn apply_chart_msg(mut state: DeskState, move msg: ChartMsg)
         ChartMsg.NameDataset(name) => state.chart.dataset_name = move name
         ChartMsg.SaveDataset => save_dataset(mut state)?
         ChartMsg.PickDataset(index) => pick_dataset(mut state, index)?
-        ChartMsg.PickDimension(index) => state.chart.dimension = column_at(state.chart, index)
+        ChartMsg.PickDimension(index) => pick_dimension(mut state.chart, index)
         ChartMsg.PickAggregate(index) => state.chart.aggregate = index
         ChartMsg.PickMeasure(index) => state.chart.measure = column_at(state.chart, index)
         ChartMsg.PickViz(index) => state.chart.viz = index
@@ -23,12 +23,19 @@ fn apply_chart_msg(mut state: DeskState, move msg: ChartMsg)
         ChartMsg.Preview => preview_chart(mut state)?
         ChartMsg.Save => save_chart(mut state)?
         ChartMsg.Open(index) => open_chart(mut state, index)?
+        ChartMsg.PickGrain(index) => state.chart.grain = index
+        ChartMsg.Filter(filter) => edit_filters(mut state.chart.filter, move filter)?
     }
 }
 
 fn column_at(draft: ChartDraft, index: u64) -> str {
     if index >= draft.columns.len() { return "" }
     draft.columns[index].clone()
+}
+
+fn pick_dimension(mut draft: ChartDraft, index: u64) {
+    draft.dimension = column_at(draft, index)
+    draft.grain = 0
 }
 
 fn save_dataset(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
@@ -52,6 +59,9 @@ fn pick_dataset(mut state: DeskState, index: u64)
     state.chart.dataset = state.chart.datasets[index].id
     state.chart.dimension = ""
     state.chart.measure = ""
+    state.chart.grain = 0
+    state.chart.filter = new_filter_form()
+    state.chart.open_id = 0
     state.result = empty_table()
     load_columns(mut state)?
 }

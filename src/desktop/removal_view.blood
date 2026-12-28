@@ -1,0 +1,18 @@
+namespace studio
+
+fn draw_removal(pending: Removal, mut v: ui.View<DeskMsg>, move target: Removal) {
+    if target.id == 0 { return }
+    let small = ui.kit.ButtonStyle { size: .Sm, fill: true }
+    if pending.kind != target.kind || pending.id != target.id {
+        let label = "Delete ${target.name}"
+        ui.kit.button(mut v, "delete", label, small, .Dark, .Remove(.Ask(move target)))
+        return
+    }
+    let danger = ui.kit.ButtonStyle { kind: .Primary, size: .Sm, fill: true }
+    v.col("confirm", ui.Box { gap: 4.0 }) { mut v =>
+        v.label("Delete ${target.kind} ${target.name}?")
+        v.label("This cannot be undone.")
+        ui.kit.button(mut v, "yes", "Confirm delete", danger, .Dark, .Remove(.Confirm))
+        ui.kit.button(mut v, "no", "Cancel", small, .Dark, .Remove(.Cancel))
+    }
+}

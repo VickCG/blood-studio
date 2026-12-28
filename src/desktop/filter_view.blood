@@ -1,0 +1,34 @@
+namespace studio
+
+fn wrap_filter(scope: FilterScope, move msg: FilterMsg) -> DeskMsg {
+    if scope == .Chart { return .Chart(.Filter(move msg)) }
+    .Board(.Filter(move msg))
+}
+
+fn draw_filter_bar(form: FilterForm, mut v: ui.View<DeskMsg>, scope: FilterScope) {
+    let boxed = field_style(mut v)
+    let small = ui.kit.ButtonStyle { size: .Sm }
+    v.row("filter", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+        ui.kit.segments(mut v, "op", FILTER_OPS, form.op, 380.0, .Dark) { index =>
+            wrap_filter(scope, .Op(index))
+        }
+        v.field("value", "Filter value", form.value, ui.FieldSpec { w: .Fixed { pt: 160.0 }, style: boxed }) { move text =>
+            wrap_filter(scope, .Value(move text))
+        }
+        ui.kit.button(mut v, "add", "Add filter", small, .Dark, wrap_filter(scope, .Add))
+    }
+    draw_rules(form.rules, mut v, scope)
+}
+
+fn draw_rules(rules: [FilterRule], mut v: ui.View<DeskMsg>, scope: FilterScope) {
+    if rules.len() == 0 { return }
+    let small = ui.kit.ButtonStyle { size: .Sm }
+    v.row("rules", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+        for index in 0..rules.len() {
+            let text = "${rules[index].column} ${rules[index].op} ${rules[index].value}  ×"
+            v.row_ix(index, ui.Box { w: .Hug }) { mut v =>
+                ui.kit.button(mut v, "rule", text, small, .Dark, wrap_filter(scope, .Remove(index)))
+            }
+        }
+    }
+}

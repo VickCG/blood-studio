@@ -1,0 +1,47 @@
+namespace studio
+
+fn push_filters(mut out: std.bytes.Bytes, rules: [FilterRule]) {
+    out.push_str("\"filters\":[")
+    for index in 0..rules.len() {
+        if index > 0 { out.push_byte(',') }
+        push_filter(mut out, rules[index])
+    }
+    out.push_byte(']')
+}
+
+fn push_filter(mut out: std.bytes.Bytes, rule: FilterRule) {
+    out.push_str("{\"column\":")
+    push_quoted(mut out, rule.column)
+    out.push_str(",\"op\":")
+    push_quoted(mut out, rule.op)
+    out.push_str(",\"value\":")
+    push_quoted(mut out, rule.value)
+    out.push_byte('}')
+}
+
+fn restore_filters(mut form: FilterForm, spec: std.json.DocNode) -> bool {
+    form = new_filter_form()
+    let .Some(items) = spec.get("filters") else { return true }
+    for index in 0..std.num.min(items.len(), MAX_FILTERS) {
+        if items.at(index) is .Some(item) { restore_rule(mut form, item) }
+    }
+    form.rules.len() == items.len()
+}
+
+fn restore_rule(mut form: FilterForm, item: std.json.DocNode) {
+    if !is_editable_operator(read_text(item, "op")) { return }
+    let .Some(value) = item.get("value") else { return }
+    let .Some(text) = value.as_str() else { return }
+    form.rules.push(FilterRule {
+        column: read_text(item, "column").clone(),
+        op: read_text(item, "op").clone(),
+        value: text.clone()
+    })
+}
+
+fn is_editable_operator(op: str) -> bool {
+    for known in FILTER_OPS {
+        if known == op { return true }
+    }
+    false
+}

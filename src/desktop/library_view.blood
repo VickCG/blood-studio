@@ -1,12 +1,15 @@
 namespace studio
 
-fn draw_saved_queries(library: QueryLibrary, mut v: ui.View<DeskMsg>) {
+fn draw_saved_queries(library: QueryLibrary, mut v: ui.View<DeskMsg>, pending: Removal) {
     let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
     v.text("saved", "Saved queries", muted)
     for index in 0..library.saved.len() {
         v.row_ix(SHOWN_DATABASES + index, ui.Box {}) { mut v =>
             ui.kit.button(mut v, "saved", library.saved[index].name, pick_style(false), .Dark, .Library(.OpenQuery(index)))
         }
+    }
+    v.col("drop-query", ui.Box {}) { mut v =>
+        draw_removal(pending, mut v, find_removal(library.saved, "query", library.open_id))
     }
 }
 

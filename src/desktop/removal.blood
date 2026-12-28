@@ -1,0 +1,65 @@
+namespace studio
+
+pub struct Removal {
+    pub kind: str
+    pub id: u64
+    pub name: str
+}
+
+pub enum RemovalMsg {
+    Ask(Removal)
+    Confirm
+    Cancel
+}
+
+fn no_removal() -> Removal {
+    Removal { kind: "", id: 0, name: "" }
+}
+
+fn removal_of(kind: str, item: SavedItem) -> Removal {
+    Removal { kind: kind.clone(), id: item.id, name: item.name.clone() }
+}
+
+fn find_removal(items: [SavedItem], kind: str, id: u64) -> Removal {
+    for item in items {
+        if item.id == id { return removal_of(kind, item) }
+    }
+    no_removal()
+}
+
+fn update_removal(mut state: DeskState, move msg: RemovalMsg)
+    needs { std.sys.Fs, std.sys.Clock } {
+    try {
+        apply_removal_msg(mut state, move msg)?
+    } catch {
+        Failure { code, message, .. } => { state.notice = "$code: $message" }
+    }
+}
+
+fn apply_removal_msg(mut state: DeskState, move msg: RemovalMsg)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    match move msg {
+        RemovalMsg.Ask(target) => state.removal = move target
+        RemovalMsg.Cancel => state.removal = no_removal()
+        RemovalMsg.Confirm => remove_confirmed(mut state)?
+    }
+}
+
+fn remove_confirmed(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if state.removal.id == 0 { return }
+    let key = ObjectKey { kind: state.removal.kind.clone(), id: state.removal.id }
+    let name = state.removal.name.clone()
+    let _ = delete_object(state.settings, key)?
+    forget_removed(mut state)
+    let page = state.page
+    show_page(mut state, page)
+    state.notice = "Deleted $name."
+}
+
+fn forget_removed(mut state: DeskState) {
+    if state.removal.kind == "chart" { state.chart.open_id = 0 }
+    if state.removal.kind == "query" { state.library.open_id = 0 }
+    if state.removal.kind != "dataset" { return }
+    state.chart.dataset = 0
+    state.chart.columns = []
+}

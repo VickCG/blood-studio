@@ -18,5 +18,17 @@ fn draw_alerts(state: DeskState, mut v: ui.View<DeskMsg>) {
         ui.kit.button(mut v, "create", "Create", ui.kit.ButtonStyle { kind: .Primary }, .Dark, .Alert(.Create))
         ui.kit.button(mut v, "check", "Check now", ui.kit.ButtonStyle {}, .Dark, .Alert(.Check))
     }
+    draw_alert_list(state, mut v)
     draw_result(state, mut v)
+}
+
+fn draw_alert_list(state: DeskState, mut v: ui.View<DeskMsg>) {
+    if state.alert.saved.len() == 0 { return }
+    v.scroll("manage", ui.Box { w: .Fixed { pt: 300.0 }, h: .Fixed { pt: 130.0 }, gap: 4.0 }) { mut v =>
+        for index in 0..state.alert.saved.len() {
+            v.row_ix(index, ui.Box {}) { mut v =>
+                draw_removal(state.removal, mut v, removal_of("alert", state.alert.saved[index]))
+            }
+        }
+    }
 }

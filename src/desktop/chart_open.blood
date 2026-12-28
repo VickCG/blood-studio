@@ -5,10 +5,13 @@ fn open_chart(mut state: DeskState, index: u64)
     if index >= state.chart.saved.len() { return }
     let body = state.chart.saved[index].body.clone()
     state.chart.name = state.chart.saved[index].name.clone()
+    state.chart.open_id = state.chart.saved[index].id
     let parsed = parse_stored(body)?
     restore_draft(mut state.chart, parsed.root())
+    let is_complete = restore_filters(mut state.chart.filter, parsed.root())
     load_columns(mut state)?
     preview_chart(mut state)?
+    if !is_complete { state.notice = "Some saved filters cannot be edited here and were left out." }
 }
 
 fn restore_draft(mut draft: ChartDraft, spec: std.json.DocNode) {
@@ -16,11 +19,22 @@ fn restore_draft(mut draft: ChartDraft, spec: std.json.DocNode) {
     draft.viz = read_viz(spec)
     draft.dimension = ""
     draft.measure = ""
+    draft.grain = 0
+    restore_time(mut draft, spec)
     if spec.get("dimensions") is .Some(items) && items.at(0) is .Some(item) {
         draft.dimension = (item.as_str() ?? "").clone()
     }
     if spec.get("metrics") is .Some(items) && items.at(0) is .Some(metric) {
         restore_metric(mut draft, metric)
+    }
+}
+
+fn restore_time(mut draft: ChartDraft, spec: std.json.DocNode) {
+    let .Some(time) = spec.get("time") else { return }
+    draft.dimension = read_text(time, "column").clone()
+    let grain = read_text(time, "grain")
+    for index in 0..TIME_GRAINS.len() {
+        if TIME_GRAINS[index] == grain { draft.grain = index }
     }
 }
 

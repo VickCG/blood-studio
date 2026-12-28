@@ -64,6 +64,7 @@ fn open_saved_query(mut state: DeskState, index: u64)
     needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     if index >= state.library.saved.len() { return }
     let body = state.library.saved[index].body.clone()
+    state.library.open_id = state.library.saved[index].id
     let parsed = parse_stored(body)?
     state.database = read_text(parsed.root(), "database").clone()
     state.sql = read_text(parsed.root(), "sql").clone()
