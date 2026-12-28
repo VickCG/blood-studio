@@ -1,0 +1,112 @@
+namespace studio
+
+fn update_alert(mut state: DeskState, move msg: AlertMsg)
+    needs { std.sys.Fs, std.sys.Clock } {
+    try {
+        apply_alert_msg(mut state, move msg)?
+    } catch {
+        Failure { code, message, .. } => { state.notice = "$code: $message" }
+    }
+}
+
+fn apply_alert_msg(mut state: DeskState, move msg: AlertMsg)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    match move msg {
+        AlertMsg.NameAlert(name) => state.alert.name = move name
+        AlertMsg.EditThreshold(threshold) => state.alert.threshold = move threshold
+        AlertMsg.PickCondition(index) => state.alert.condition = index
+        AlertMsg.Create => create_alert(mut state)?
+        AlertMsg.Check => check_alerts(mut state)?
+    }
+}
+
+fn create_alert(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    check_name(state.alert.name)?
+    if state.database == "" || state.sql == "" { fail reject_input("run a query in SQL Lab first") }
+    let _ = parse_threshold(state.alert.threshold)?
+    let body = std.bytes.Bytes.new()
+    body.push_str("{\"database\":")
+    push_quoted(mut body, state.database)
+    body.push_str(",\"sql\":")
+    push_quoted(mut body, state.sql)
+    body.push_str(",\"condition\":")
+    push_quoted(mut body, ALERT_CONDITIONS[state.alert.condition])
+    body.push_str(",\"threshold\":")
+    push_quoted(mut body, state.alert.threshold)
+    body.push_byte('}')
+    let draft = ObjectDraft { kind: "alert", name: state.alert.name.clone(), body: finish_json(move body)? }
+    let _ = create_object(state.settings, draft)?
+    state.alert.name = ""
+    check_alerts(mut state)?
+}
+
+fn parse_threshold(text: str) -> f64 fails { Failure } {
+    try {
+        std.num.parse_f64(text)?
+    } catch {
+        std.Malformed { .. } => { fail reject_input("the threshold must be a number") }
+    }
+}
+
+fn parse_measurement(text: str) -> f64 fails { Failure } {
+    try {
+        std.num.parse_f64(text)?
+    } catch {
+        std.Malformed { .. } => { fail reject_input("the query's first value is not a number") }
+    }
+}
+
+fn check_alerts(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let alerts = list_saved(state.settings, "alert")?
+    let table = empty_table()
+    table.columns.push("alert")
+    table.columns.push("value")
+    table.columns.push("status")
+    for alert in alerts {
+        push_alert_row(mut table, state.settings, alert)
+    }
+    state.result = move table
+    state.first_row = 0
+}
+
+fn push_alert_row(mut table: ResultTable, settings: Settings, alert: SavedItem)
+    needs { std.sys.Fs, std.sys.Clock } {
+    table.cells.push(ResultCell { text: alert.name.clone(), is_null: false })
+    try {
+        let value = read_alert_value(settings, alert.body)?
+        let status = describe_alert(value, alert.body)?
+        table.cells.push(ResultCell { text: move value, is_null: false })
+        table.cells.push(ResultCell { text: move status, is_null: false })
+    } catch {
+        Failure { message, .. } => {
+            table.cells.push(ResultCell { text: "", is_null: true })
+            table.cells.push(ResultCell { text: message.clone(), is_null: false })
+        }
+    }
+}
+
+fn read_alert_value(settings: Settings, body: str)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let parsed = parse_stored(body)?
+    let request = QueryRequest {
+        database: require_text(parsed.root(), "database")?.clone(),
+        sql: require_text(parsed.root(), "sql")?.clone(),
+        limit: 1
+    }
+    let reply = run_preview(settings, request)?
+    let table = read_result(reply)?
+    if table.cells.len() == 0 { fail reject_missing("the query returned no rows") }
+    if table.cells[0].is_null { fail reject_missing("the query returned NULL") }
+    table.cells[0].text.clone()
+}
+
+fn describe_alert(value: str, body: str) -> str fails { Failure } {
+    let parsed = parse_stored(body)?
+    let condition = read_text(parsed.root(), "condition")
+    let written = read_text(parsed.root(), "threshold")
+    let threshold = parse_threshold(written)?
+    let measured = parse_measurement(value)?
+    let is_firing = if condition == "below" { measured < threshold } else { measured > threshold }
+    let state = if is_firing { "ALERT" } else { "ok" }
+    "$state ($condition $written)"
+}

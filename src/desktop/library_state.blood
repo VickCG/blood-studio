@@ -1,0 +1,52 @@
+namespace studio
+
+const SHOWN_HISTORY: u64 = 10
+const ALERT_CONDITIONS: [str; 2] = ["above", "below"]
+
+pub enum LibraryMsg {
+    SaveQuery
+    OpenQuery(u64)
+    OpenHistory(u64)
+    EditImportPath(str)
+    EditImportTable(str)
+    Import
+}
+
+pub enum AlertMsg {
+    NameAlert(str)
+    EditThreshold(str)
+    PickCondition(u64)
+    Create
+    Check
+}
+
+pub struct QueryLibrary {
+    pub saved: Vec<SavedItem>
+    pub history: Vec<SavedItem>
+    pub import_path: str
+    pub import_table: str
+}
+
+pub struct AlertDraft {
+    pub name: str
+    pub threshold: str
+    pub condition: u64
+}
+
+fn new_query_library() -> QueryLibrary {
+    QueryLibrary { saved: [], history: [], import_path: "", import_table: "" }
+}
+
+fn new_alert_draft() -> AlertDraft {
+    AlertDraft { name: "", threshold: "", condition: 0 }
+}
+
+fn encode_statement(state: DeskState) -> std.bytes.Bytes {
+    let body = std.bytes.Bytes.new()
+    body.push_str("{\"database\":")
+    push_quoted(mut body, state.database)
+    body.push_str(",\"sql\":")
+    push_quoted(mut body, state.sql)
+    body.push_byte('}')
+    body
+}

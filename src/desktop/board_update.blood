@@ -1,0 +1,113 @@
+namespace studio
+
+fn update_board(mut state: DeskState, move msg: BoardMsg)
+    needs { std.sys.Fs, std.sys.Clock } {
+    try {
+        apply_board_msg(mut state, move msg)?
+    } catch {
+        Failure { code, message, .. } => { state.notice = "$code: $message" }
+    }
+}
+
+fn apply_board_msg(mut state: DeskState, move msg: BoardMsg)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    match move msg {
+        BoardMsg.NameBoard(name) => state.board.name = move name
+        BoardMsg.Create => create_board(mut state)?
+        BoardMsg.Open(index) => open_board(mut state, index)?
+        BoardMsg.AddChart(index) => add_to_board(mut state, index)?
+    }
+}
+
+fn create_board(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    check_name(state.board.name)?
+    let draft = ObjectDraft { kind: "dashboard", name: state.board.name.clone(), body: "{\"charts\":[]}" }
+    let _ = create_object(state.settings, draft)?
+    state.board.name = ""
+    state.board.boards = list_saved(state.settings, "dashboard")?
+}
+
+fn open_board(mut state: DeskState, index: u64)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if index >= state.board.boards.len() { return }
+    state.board.current = state.board.boards[index].id
+    state.board.title = state.board.boards[index].name.clone()
+    let body = state.board.boards[index].body.clone()
+    load_tiles(mut state, read_chart_ids(body)?)
+}
+
+fn read_chart_ids(body: str) -> Vec<u64> fails { Failure } {
+    let parsed = parse_stored(body)?
+    let ids: Vec<u64> = []
+    let .Some(charts) = parsed.root().get("charts") else { return ids }
+    for index in 0..std.num.min(charts.len(), MAX_TILES) {
+        if charts.at(index) is .Some(node) { ids.push(node.as_u64() ?? 0) }
+    }
+    ids
+}
+
+fn load_tiles(mut state: DeskState, ids: Vec<u64>)
+    needs { std.sys.Fs, std.sys.Clock } {
+    state.board.tiles = []
+    for id in ids {
+        let tile = load_tile(state, id)
+        state.board.tiles.push(move tile)
+    }
+}
+
+fn load_tile(state: DeskState, id: u64) -> Tile needs { std.sys.Fs, std.sys.Clock } {
+    try {
+        read_tile(state, id)?
+    } catch {
+        Failure { message, .. } => {
+            Tile { name: "chart $id", viz: 0, table: empty_table(), problem: message.clone() }
+        }
+    }
+}
+
+fn read_tile(state: DeskState, id: u64)
+    -> Tile needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let item = find_chart(state.chart, id)?
+    let spec = parse_stored(item.body)?
+    let body = std.bytes.Bytes.new()
+    body.push_str("{\"chart\":$id}")
+    let reply = chart_data(state.settings, data_call(move body))?
+    Tile { name: item.name.clone(), viz: read_viz(spec.root()), table: read_result(reply)?, problem: "" }
+}
+
+fn find_chart(draft: ChartDraft, id: u64) -> SavedItem fails { Failure } {
+    for item in draft.saved {
+        if item.id == id {
+            return SavedItem { id: id, name: item.name.clone(), body: item.body.clone() }
+        }
+    }
+    fail reject_missing("this chart was removed")
+}
+
+fn add_to_board(mut state: DeskState, index: u64)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if state.board.current == 0 { fail reject_input("open a dashboard first") }
+    if index >= state.chart.saved.len() { return }
+    if state.board.tiles.len() >= MAX_TILES { fail reject_input("a dashboard holds up to $MAX_TILES charts") }
+    let ids = read_board_ids(state)?
+    ids.push(state.chart.saved[index].id)
+    write_board(state, ids)?
+    state.board.boards = list_saved(state.settings, "dashboard")?
+    load_tiles(mut state, ids)
+}
+
+fn read_board_ids(state: DeskState) -> Vec<u64> needs { std.sys.Fs } fails { Failure } {
+    let key = ObjectKey { kind: "dashboard", id: state.board.current }
+    read_chart_ids(load_body(state.settings, key)?)?
+}
+
+fn write_board(state: DeskState, ids: Vec<u64>)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let parts: Vec<str> = []
+    for id in ids {
+        parts.push("$id")
+    }
+    let joined = std.text.join(parts, ",")
+    let draft = ObjectDraft { kind: "dashboard", name: state.board.title.clone(), body: "{\"charts\":[$joined]}" }
+    let _ = update_object(state.settings, draft, state.board.current)?
+}

@@ -1,0 +1,41 @@
+namespace studio
+
+fn open_chart(mut state: DeskState, index: u64)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if index >= state.chart.saved.len() { return }
+    let body = state.chart.saved[index].body.clone()
+    state.chart.name = state.chart.saved[index].name.clone()
+    let parsed = parse_stored(body)?
+    restore_draft(mut state.chart, parsed.root())
+    load_columns(mut state)?
+    preview_chart(mut state)?
+}
+
+fn restore_draft(mut draft: ChartDraft, spec: std.json.DocNode) {
+    draft.dataset = read_number(spec, "dataset")
+    draft.viz = read_viz(spec)
+    draft.dimension = ""
+    draft.measure = ""
+    if spec.get("dimensions") is .Some(items) && items.at(0) is .Some(item) {
+        draft.dimension = (item.as_str() ?? "").clone()
+    }
+    if spec.get("metrics") is .Some(items) && items.at(0) is .Some(metric) {
+        restore_metric(mut draft, metric)
+    }
+}
+
+fn restore_metric(mut draft: ChartDraft, metric: std.json.DocNode) {
+    draft.measure = read_text(metric, "column").clone()
+    let aggregate = read_text(metric, "agg")
+    for index in 0..AGGREGATES.len() {
+        if AGGREGATES[index] == aggregate { draft.aggregate = index }
+    }
+}
+
+fn read_viz(spec: std.json.DocNode) -> u64 {
+    let kind = read_text(spec, "viz")
+    for index in 0..VIZ_KINDS.len() {
+        if VIZ_KINDS[index] == kind { return index }
+    }
+    0
+}

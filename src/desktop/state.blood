@@ -3,10 +3,14 @@ namespace studio
 const PAGE_ROWS: u64 = 50
 const SHOWN_COLUMNS: u64 = 8
 const SHOWN_DATABASES: u64 = 32
+const SHOWN_ITEMS: u64 = 40
 
 @derive(Copy, Eq)
 pub enum DeskPage {
     SqlLab
+    Charts
+    Dashboards
+    Alerts
     Runs
 }
 
@@ -17,7 +21,10 @@ pub enum DeskMsg {
     EditSql(str)
     RunSql
     TurnPage(bool)
-    Refresh
+    Chart(ChartMsg)
+    Board(BoardMsg)
+    Library(LibraryMsg)
+    Alert(AlertMsg)
 }
 
 pub struct ResultCell {
@@ -31,6 +38,12 @@ pub struct ResultTable {
     pub is_truncated: bool
 }
 
+pub struct SavedItem {
+    pub id: u64
+    pub name: str
+    pub body: str
+}
+
 pub struct DeskState {
     pub settings: Settings
     pub page: DeskPage
@@ -41,6 +54,10 @@ pub struct DeskState {
     pub result: ResultTable
     pub first_row: u64
     pub notice: str
+    pub chart: ChartDraft
+    pub board: BoardView
+    pub library: QueryLibrary
+    pub alert: AlertDraft
 }
 
 fn empty_table() -> ResultTable {
@@ -57,7 +74,11 @@ fn new_desk_state(move settings: Settings) -> DeskState {
         sql: "",
         result: empty_table(),
         first_row: 0,
-        notice: ""
+        notice: "",
+        chart: new_chart_draft(),
+        board: new_board_view(),
+        library: new_query_library(),
+        alert: new_alert_draft()
     }
 }
 

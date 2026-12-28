@@ -1,0 +1,116 @@
+namespace studio
+
+const PIE_SEGMENTS: f32 = 110.0
+const FULL_TURN: f32 = 6.2831855
+
+fn draw_line(points: [ChartPoint], mut v: ui.View<DeskMsg>, frame: ChartFrame) {
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    let size = ui.Size { w: frame.width, h: frame.height - 40.0 }
+    v.col("plot", ui.Box { gap: 4.0 }) { mut v =>
+        v.text("peak", "max ${points[find_peak(points)].shown}", muted)
+        v.canvas("line", size) { mut brush, _ => paint_line(points, mut brush, size) }
+        v.row("ends", ui.Box { w: .Fixed { pt: frame.width }, justify: .SpaceBetween }) { mut v =>
+            v.text("first", points[0].label, muted)
+            v.text("last", points[points.len() - 1].label, muted)
+        }
+    }
+}
+
+fn paint_line(points: [ChartPoint], mut brush: ui.canvas.Ctx, size: ui.Size) {
+    let axis = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Theme.dark().border }
+    let floor = size.h - 4.0
+    brush.line(ui.canvas.Pt.new(0.0, floor), ui.canvas.Pt.new(size.w, floor), axis)
+    let ink = ui.canvas.StrokeStyle { width: 2.0, ink: series_color(0) }
+    let largest = std.f32.max(find_largest(points), 1.0)
+    let step = size.w / std.f32.max((points.len() - 1).to_f32(), 1.0)
+    for index in 1..points.len() {
+        let from = ui.canvas.Pt.new((index - 1).to_f32() * step, plot_y(points[index - 1], largest, size))
+        brush.line(from, ui.canvas.Pt.new(index.to_f32() * step, plot_y(points[index], largest, size)), ink)
+    }
+}
+
+fn plot_y(point: ChartPoint, largest: f32, size: ui.Size) -> f32 {
+    let share = std.f32.max(point.value, 0.0) / largest
+    size.h - 4.0 - share * (size.h - 12.0)
+}
+
+fn fold_slices(points: [ChartPoint]) -> Vec<ChartPoint> {
+    let slices: Vec<ChartPoint> = []
+    let rest: f32 = 0.0
+    for index in 0..points.len() {
+        let is_folded = index >= MAX_SLICES - 1 && points.len() > MAX_SLICES
+        if is_folded {
+            rest += std.f32.max(points[index].value, 0.0)
+        } else {
+            slices.push(ChartPoint {
+                label: points[index].label.clone(),
+                value: points[index].value,
+                shown: points[index].shown.clone()
+            })
+        }
+    }
+    if rest > 0.0 { slices.push(ChartPoint { label: "Other", value: rest, shown: "" }) }
+    slices
+}
+
+fn draw_pie(points: [ChartPoint], mut v: ui.View<DeskMsg>, frame: ChartFrame) {
+    let slices = fold_slices(points)
+    let total = sum_values(slices)
+    if total <= 0.0 {
+        v.label("A pie chart needs positive values")
+        return
+    }
+    let side = std.f32.min(frame.height, 260.0)
+    v.row("pie", ui.Box { gap: 24.0 }) { mut v =>
+        v.canvas("disc", ui.Size { w: side, h: side }) { mut brush, _ =>
+            paint_pie(slices, mut brush, side)
+        }
+        draw_legend(slices, mut v, total)
+    }
+}
+
+fn paint_pie(slices: [ChartPoint], mut brush: ui.canvas.Ctx, side: f32) {
+    let total = sum_values(slices)
+    let start: f32 = 0.0
+    for index in 0..slices.len() {
+        let share = std.f32.max(slices[index].value, 0.0) / total
+        paint_slice(mut brush, Slice { start: start, share: share, radius: side / 2.0 }, series_color(index))
+        start += share
+    }
+}
+
+@derive(Copy)
+pub struct Slice {
+    pub start: f32
+    pub share: f32
+    pub radius: f32
+}
+
+fn paint_slice(mut brush: ui.canvas.Ctx, slice: Slice, ink: ui.Color) {
+    let pieces = std.f32.max(slice.share * PIE_SEGMENTS, 1.0).to_u64()
+    let step = slice.share / pieces.to_f32()
+    let center = ui.canvas.Pt.new(slice.radius, slice.radius)
+    for index in 0..pieces {
+        let from = rim_point(slice.start + step * index.to_f32(), slice.radius)
+        let to = rim_point(slice.start + step * (index + 1).to_f32(), slice.radius)
+        brush.tri_solid(center, from, to, ink, 0u32)
+    }
+}
+
+fn rim_point(turn: f32, radius: f32) -> ui.canvas.Pt {
+    let angle = turn * FULL_TURN
+    ui.canvas.Pt.new(radius + angle.sin() * radius, radius - angle.cos() * radius)
+}
+
+fn draw_legend(slices: [ChartPoint], mut v: ui.View<DeskMsg>, total: f32) {
+    v.col("legend", ui.Box { w: .Hug, gap: 6.0 }) { mut v =>
+        for index in 0..slices.len() {
+            let percent = (std.f32.max(slices[index].value, 0.0) / total * 100.0 + 0.5).to_u64()
+            let swatch = v.style(ui.Style { bg: .Some(series_color(index)), radius: 2.0 })
+            v.row_ix(index, ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.rect("swatch", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 }, style: swatch })
+                v.label("${slices[index].label}  $percent%")
+            }
+        }
+    }
+}

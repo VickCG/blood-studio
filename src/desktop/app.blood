@@ -23,7 +23,7 @@ pub fn run_desktop() -> u8
 
 fn open_window(settings: Settings) -> u8 needs { std.sys.Fs, std.sys.Clock, ui.WindowHost } {
     let state = new_desk_state(settings.clone())
-    load_databases(mut state)
+    load_sql_lab(mut state)
     ui.app.run("Blood Studio", WINDOW_WIDTH, WINDOW_HEIGHT, move state, draw_desk,
         |mut current, move msg, mut _cmds| update_desk(mut current, move msg))
 }

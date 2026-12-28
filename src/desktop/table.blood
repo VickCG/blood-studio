@@ -1,36 +1,42 @@
 namespace studio
 
-const CELL_WIDTH: f32 = 150.0
+const CELL_WIDTH: f32 = 130.0
 const ROW_HEIGHT: f32 = 26.0
 
 fn draw_result(state: DeskState, mut v: ui.View<DeskMsg>) {
     if state.result.columns.len() == 0 { return }
     draw_header(state.result, mut v)
     v.scroll("rows", ui.Box { h: .Fill }) { mut v =>
-        draw_rows(state, mut v)
+        draw_rows(state.result, mut v, state.first_row)
     }
     draw_pager(state, mut v)
+}
+
+fn cell_box(columns: u64, index: u64) -> ui.Box {
+    let shown = std.num.min(columns, SHOWN_COLUMNS)
+    if index + 1 == shown { return ui.Box { w: .Fill } }
+    let width = std.f32.min(CELL_WIDTH, 700.0 / shown.to_f32())
+    ui.Box { w: .Fixed { pt: width } }
 }
 
 fn draw_header(table: ResultTable, mut v: ui.View<DeskMsg>) {
     let theme = ui.Theme.dark()
     let head = v.style(ui.Style { bg: .Some(theme.surface) })
-    let label = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let label = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), text_trim: .Cap })
     v.row("header", ui.Box { h: .Fixed { pt: ROW_HEIGHT }, align: .Center, style: head }) { mut v =>
         for index in 0..std.num.min(table.columns.len(), SHOWN_COLUMNS) {
-            v.col_ix(index, ui.Box { w: .Fixed { pt: CELL_WIDTH } }) { mut v =>
+            v.col_ix(index, cell_box(table.columns.len(), index)) { mut v =>
                 v.text("name", table.columns[index], label)
             }
         }
     }
 }
 
-fn draw_rows(state: DeskState, mut v: ui.View<DeskMsg>) {
-    let total = count_rows(state.result)
-    let last = std.num.min(total, state.first_row + PAGE_ROWS)
-    for row in state.first_row..last {
+fn draw_rows(table: ResultTable, mut v: ui.View<DeskMsg>, first_row: u64) {
+    let last = std.num.min(count_rows(table), first_row + PAGE_ROWS)
+    for row in first_row..last {
         v.row_ix(row, ui.Box { h: .Fixed { pt: ROW_HEIGHT }, align: .Center }) { mut v =>
-            draw_cells(state.result, mut v, row)
+            draw_cells(table, mut v, row)
         }
     }
 }
@@ -38,14 +44,14 @@ fn draw_rows(state: DeskState, mut v: ui.View<DeskMsg>) {
 fn draw_cells(table: ResultTable, mut v: ui.View<DeskMsg>, row: u64) {
     let theme = ui.Theme.dark()
     let width = table.columns.len()
-    let muted = v.style(ui.Style { color: .Some(theme.muted) })
-    let plain = v.style(ui.Style { color: .Some(theme.text) })
+    let muted = v.style(ui.Style { color: .Some(theme.muted), text_trim: .Cap })
+    let plain = v.style(ui.Style { color: .Some(theme.text), text_trim: .Cap })
     let clipped = v.style(ui.Style { clip_children: true })
     for index in 0..std.num.min(width, SHOWN_COLUMNS) {
-        let cell = table.cells[row * width + index]
-        let style = if cell.is_null { muted } else { plain }
-        v.col_ix(index, ui.Box { w: .Fixed { pt: CELL_WIDTH }, style: clipped }) { mut v =>
-            v.text("value", cell.text, style)
+        let style = if table.cells[row * width + index].is_null { muted } else { plain }
+        let place = cell_box(width, index)
+        v.col_ix(index, ui.Box { w: place.w, style: clipped }) { mut v =>
+            v.text("value", table.cells[row * width + index].text, style)
         }
     }
 }

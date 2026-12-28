@@ -1,0 +1,83 @@
+namespace studio
+
+const AGGREGATES: [str; 5] = ["count", "sum", "avg", "min", "max"]
+const VIZ_KINDS: [str; 5] = ["table", "bar", "line", "pie", "number"]
+
+pub enum ChartMsg {
+    NameDataset(str)
+    SaveDataset
+    PickDataset(u64)
+    PickDimension(u64)
+    PickAggregate(u64)
+    PickMeasure(u64)
+    PickViz(u64)
+    NameChart(str)
+    Preview
+    Save
+    Open(u64)
+}
+
+pub struct ChartDraft {
+    pub datasets: Vec<SavedItem>
+    pub saved: Vec<SavedItem>
+    pub dataset_name: str
+    pub dataset: u64
+    pub columns: Vec<str>
+    pub dimension: str
+    pub aggregate: u64
+    pub measure: str
+    pub viz: u64
+    pub name: str
+}
+
+fn new_chart_draft() -> ChartDraft {
+    ChartDraft {
+        datasets: [],
+        saved: [],
+        dataset_name: "",
+        dataset: 0,
+        columns: [],
+        dimension: "",
+        aggregate: 0,
+        measure: "",
+        viz: 1,
+        name: ""
+    }
+}
+
+fn push_key(mut out: std.bytes.Bytes, key: str) {
+    push_quoted(mut out, key)
+    out.push_byte(':')
+}
+
+fn encode_chart_spec(draft: ChartDraft) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"dataset\":${draft.dataset},\"viz\":")
+    push_quoted(mut out, VIZ_KINDS[draft.viz])
+    out.push_byte(',')
+    push_key(mut out, "dimensions")
+    push_dimensions(mut out, draft)
+    out.push_str(",\"metrics\":[{\"agg\":")
+    push_quoted(mut out, AGGREGATES[draft.aggregate])
+    out.push_str(",\"column\":")
+    push_quoted(mut out, draft.measure)
+    out.push_str("}]")
+    push_order(mut out, draft)
+    out.push_byte('}')
+    out
+}
+
+fn push_dimensions(mut out: std.bytes.Bytes, draft: ChartDraft) {
+    out.push_byte('[')
+    if draft.dimension != "" && VIZ_KINDS[draft.viz] != "number" {
+        push_quoted(mut out, draft.dimension)
+    }
+    out.push_byte(']')
+}
+
+fn push_order(mut out: std.bytes.Bytes, draft: ChartDraft) {
+    if VIZ_KINDS[draft.viz] != "line" || draft.dimension == "" { return }
+    out.push_str(",\"order\":{\"by\":")
+    push_quoted(mut out, draft.dimension)
+    out.push_byte('}')
+}

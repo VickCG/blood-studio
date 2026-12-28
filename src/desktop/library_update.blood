@@ -1,0 +1,117 @@
+namespace studio
+
+fn update_library(mut state: DeskState, move msg: LibraryMsg)
+    needs { std.sys.Fs, std.sys.Clock } {
+    try {
+        apply_library_msg(mut state, move msg)?
+    } catch {
+        Failure { code, message, .. } => { state.notice = "$code: $message" }
+    }
+}
+
+fn apply_library_msg(mut state: DeskState, move msg: LibraryMsg)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    match move msg {
+        LibraryMsg.SaveQuery => save_query(mut state)?
+        LibraryMsg.OpenQuery(index) => open_saved_query(mut state, index)?
+        LibraryMsg.OpenHistory(index) => open_history(mut state, index)
+        LibraryMsg.EditImportPath(path) => state.library.import_path = move path
+        LibraryMsg.EditImportTable(table) => state.library.import_table = move table
+        LibraryMsg.Import => import_file(mut state)?
+    }
+}
+
+fn load_queries(mut state: DeskState) needs { std.sys.Fs } {
+    try {
+        state.library.saved = list_saved(state.settings, "query")?
+        state.library.history = read_history(state.settings)?
+    } catch {
+        Failure { message, .. } => { state.notice = message }
+    }
+}
+
+fn read_history(settings: Settings) -> Vec<SavedItem> needs { std.sys.Fs } fails { Failure } {
+    let reply = list_history(settings)?
+    let listing = parse_stored(reply)?
+    let root = listing.root()
+    let items: Vec<SavedItem> = []
+    for index in 0..std.num.min(root.len(), SHOWN_HISTORY) {
+        if root.at(index) is .Some(entry) { items.push(read_history_item(entry)) }
+    }
+    items
+}
+
+fn read_history_item(entry: std.json.DocNode) -> SavedItem {
+    SavedItem {
+        id: read_number(entry, "id"),
+        name: read_text(entry, "sql").clone(),
+        body: read_text(entry, "database").clone()
+    }
+}
+
+fn save_query(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    check_name(state.chart.dataset_name)?
+    if state.database == "" || state.sql == "" { fail reject_input("write a query first") }
+    let body = finish_json(encode_statement(state))?
+    let draft = ObjectDraft { kind: "query", name: state.chart.dataset_name.clone(), body: move body }
+    let _ = create_object(state.settings, draft)?
+    state.chart.dataset_name = ""
+    load_queries(mut state)
+    state.notice = "Query saved."
+}
+
+fn open_saved_query(mut state: DeskState, index: u64)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if index >= state.library.saved.len() { return }
+    let body = state.library.saved[index].body.clone()
+    let parsed = parse_stored(body)?
+    state.database = read_text(parsed.root(), "database").clone()
+    state.sql = read_text(parsed.root(), "sql").clone()
+    load_tables(mut state)
+    run_sql(mut state)
+}
+
+fn open_history(mut state: DeskState, index: u64) needs { std.sys.Fs, std.sys.Clock } {
+    if index >= state.library.history.len() { return }
+    state.database = state.library.history[index].body.clone()
+    state.sql = state.library.history[index].name.clone()
+    load_tables(mut state)
+    run_sql(mut state)
+}
+
+fn import_file(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if state.database == "" { fail reject_input("pick a database first") }
+    let call = Call {
+        role: .Admin,
+        route: ROUTE_UPLOAD,
+        kind: "",
+        id: "",
+        database: state.database.clone(),
+        table: state.library.import_table.clone(),
+        body: read_csv_file(state.library.import_path)?
+    }
+    let _ = import_csv(state.settings, call)?
+    load_tables(mut state)
+    state.notice = "Imported table ${state.library.import_table}."
+}
+
+fn read_file_length(path: str) -> u64 needs { std.sys.Fs } fails { Failure } {
+    try {
+        std.sys.Fs.stat(path)?.len
+    } catch {
+        std.sys.IoError { .. } => { fail reject_missing("the file could not be read") }
+    }
+}
+
+fn read_csv_file(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Failure } {
+    if read_file_length(path)? > MAX_BODY_BYTES { fail reject_input("the file is too large") }
+    let text: str = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => { fail reject_missing("the file could not be read") }
+        std.Malformed { .. } => { fail reject_input("the file is not UTF-8 text") }
+    }
+    let bytes: Vec<u8> = []
+    bytes.push_str(text)
+    bytes
+}

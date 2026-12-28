@@ -1,0 +1,69 @@
+namespace studio
+
+const BAR_LABEL_WIDTH: f32 = 170.0
+const BAR_HEIGHT: f32 = 16.0
+
+@derive(Copy)
+pub struct ChartFrame {
+    pub viz: u64
+    pub width: f32
+    pub height: f32
+}
+
+fn draw_chart(table: ResultTable, mut v: ui.View<DeskMsg>, frame: ChartFrame) {
+    if table.columns.len() == 0 { return }
+    let points = read_points(table)
+    let kind = VIZ_KINDS[frame.viz]
+    if points.len() == 0 {
+        v.label("No data for this chart")
+        return
+    }
+    if kind == "bar" { return draw_bars(points, mut v, frame) }
+    if kind == "line" { return draw_line(points, mut v, frame) }
+    if kind == "pie" { return draw_pie(points, mut v, frame) }
+    if kind == "number" { return draw_number(points[0], mut v) }
+    draw_grid(table, mut v, frame)
+}
+
+fn draw_number(point: ChartPoint, mut v: ui.View<DeskMsg>) {
+    let big = v.style(ui.Style { font: ui.Font.sized(48.0, ui.FACE_SEMIBOLD) })
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    v.col("number", ui.Box { gap: 4.0 }) { mut v =>
+        v.text("value", point.shown, big)
+        v.text("label", point.label, muted)
+    }
+}
+
+fn draw_bars(points: [ChartPoint], mut v: ui.View<DeskMsg>, frame: ChartFrame) {
+    let largest = std.f32.max(find_largest(points), 1.0)
+    let longest = std.f32.max(frame.width - BAR_LABEL_WIDTH - 110.0, 60.0)
+    v.scroll("bars", ui.Box { h: .Fixed { pt: frame.height }, gap: 4.0 }) { mut v =>
+        for index in 0..points.len() {
+            let length = std.f32.max(points[index].value.abs() / largest * longest, 2.0)
+            v.row_ix(index, ui.Box { h: .Fixed { pt: 22.0 }, gap: 8.0, align: .Center }) { mut v =>
+                draw_bar(points[index], mut v, length)
+            }
+        }
+    }
+}
+
+fn draw_bar(point: ChartPoint, mut v: ui.View<DeskMsg>, length: f32) {
+    let clipped = v.style(ui.Style { clip_children: true })
+    let single = v.style(ui.Style { text_trim: .Cap })
+    let slot: u64 = if point.value < 0.0 { 7 } else { 0 }
+    let fill = v.style(ui.Style { bg: .Some(series_color(slot)), radius: 4.0 })
+    v.col("label", ui.Box { w: .Fixed { pt: BAR_LABEL_WIDTH }, style: clipped }) { mut v =>
+        v.text("name", point.label, single)
+    }
+    v.rect("bar", ui.Box { w: .Fixed { pt: length }, h: .Fixed { pt: BAR_HEIGHT }, style: fill })
+    v.label(point.shown)
+}
+
+fn draw_grid(table: ResultTable, mut v: ui.View<DeskMsg>, frame: ChartFrame) {
+    v.col("grid", ui.Box { h: .Fixed { pt: frame.height } }) { mut v =>
+        draw_header(table, mut v)
+        v.scroll("rows", ui.Box { h: .Fill }) { mut v =>
+            draw_rows(table, mut v, 0)
+        }
+    }
+}

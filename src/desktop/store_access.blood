@@ -1,0 +1,38 @@
+namespace studio
+
+fn list_saved(settings: Settings, kind: str)
+    -> Vec<SavedItem> needs { std.sys.Fs } fails { Failure } {
+    let reply = list_objects(settings, kind)?
+    let listing = parse_stored(reply)?
+    read_saved(listing.root())
+}
+
+fn read_saved(entries: std.json.DocNode) -> Vec<SavedItem> {
+    let items: Vec<SavedItem> = []
+    for index in 0..std.num.min(entries.len(), SHOWN_ITEMS) {
+        if entries.at(index) is .Some(entry) { items.push(read_saved_item(entry)) }
+    }
+    items
+}
+
+fn read_saved_item(entry: std.json.DocNode) -> SavedItem {
+    let body = if entry.get("body") is .Some(node) { node.encode() } else { "{}" }
+    SavedItem { id: read_number(entry, "id"), name: read_text(entry, "name").clone(), body: move body }
+}
+
+fn check_name(name: str) fails { Failure } {
+    if name.trim() == "" { fail reject_input("enter a name first") }
+    if name.len() > MAX_NAME_BYTES { fail reject_input("the name is too long") }
+}
+
+fn data_call(move body: std.bytes.Bytes) -> Call {
+    Call {
+        role: .Admin,
+        route: ROUTE_CHART_DATA,
+        kind: "",
+        id: "",
+        database: "",
+        table: "",
+        body: body.into_vec()
+    }
+}

@@ -1,0 +1,39 @@
+namespace studio
+
+fn draw_saved_queries(library: QueryLibrary, mut v: ui.View<DeskMsg>) {
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    v.text("saved", "Saved queries", muted)
+    for index in 0..library.saved.len() {
+        v.row_ix(SHOWN_DATABASES + index, ui.Box {}) { mut v =>
+            ui.kit.button(mut v, "saved", library.saved[index].name, pick_style(false), .Dark, .Library(.OpenQuery(index)))
+        }
+    }
+}
+
+fn draw_history(library: QueryLibrary, mut v: ui.View<DeskMsg>) {
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    let clipped = v.style(ui.Style { clip_children: true })
+    v.col("history", ui.Box { gap: 2.0, style: clipped }) { mut v =>
+        v.text("title", "History", muted)
+        for index in 0..library.history.len() {
+            v.row_ix(index, ui.Box {}) { mut v =>
+                ui.kit.button(mut v, "ran", library.history[index].name, pick_style(false), .Dark, .Library(.OpenHistory(index)))
+            }
+        }
+    }
+}
+
+fn draw_import(library: QueryLibrary, mut v: ui.View<DeskMsg>) {
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    let boxed = field_style(mut v)
+    v.col("import", ui.Box { gap: 4.0 }) { mut v =>
+        v.text("title", "Import CSV", muted)
+        v.field("path", "CSV file path", library.import_path, ui.FieldSpec { style: boxed }) { move path =>
+            .Library(.EditImportPath(move path))
+        }
+        v.field("table", "New table name", library.import_table, ui.FieldSpec { style: boxed }) { move table =>
+            .Library(.EditImportTable(move table))
+        }
+        ui.kit.button(mut v, "run", "Import", ui.kit.ButtonStyle { size: .Sm, fill: true }, .Dark, .Library(.Import))
+    }
+}

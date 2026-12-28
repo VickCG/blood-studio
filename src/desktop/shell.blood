@@ -16,6 +16,9 @@ fn draw_navigation(state: DeskState, mut v: ui.View<DeskMsg>) {
     v.col("nav", ui.Box { w: .Fixed { pt: 180.0 }, h: .Fill, gap: 8.0, style: side }) { mut v =>
         v.text("title", "Blood Studio", title)
         ui.kit.button(mut v, "sqllab", "SQL Lab", nav_style(state, .SqlLab), .Dark, .Show(.SqlLab))
+        ui.kit.button(mut v, "charts", "Charts", nav_style(state, .Charts), .Dark, .Show(.Charts))
+        ui.kit.button(mut v, "boards", "Dashboards", nav_style(state, .Dashboards), .Dark, .Show(.Dashboards))
+        ui.kit.button(mut v, "alerts", "Alerts", nav_style(state, .Alerts), .Dark, .Show(.Alerts))
         ui.kit.button(mut v, "runs", "ETL runs", nav_style(state, .Runs), .Dark, .Show(.Runs))
     }
 }
@@ -31,6 +34,9 @@ fn draw_page(state: DeskState, mut v: ui.View<DeskMsg>) {
     v.col("page", ui.Box { h: .Fill, gap: 12.0, style: page_box }) { mut v =>
         match state.page {
             DeskPage.SqlLab => draw_sql_lab(state, mut v)
+            DeskPage.Charts => draw_charts(state, mut v)
+            DeskPage.Dashboards => draw_boards(state, mut v)
+            DeskPage.Alerts => draw_alerts(state, mut v)
             DeskPage.Runs => draw_result(state, mut v)
         }
         v.text("notice", state.notice, muted)

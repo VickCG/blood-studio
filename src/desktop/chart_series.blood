@@ -1,0 +1,71 @@
+namespace studio
+
+const MAX_POINTS: u64 = 200
+const MAX_SLICES: u64 = 8
+
+pub struct ChartPoint {
+    pub label: str
+    pub value: f32
+    pub shown: str
+}
+
+fn read_points(table: ResultTable) -> Vec<ChartPoint> {
+    let points: Vec<ChartPoint> = []
+    let width = table.columns.len()
+    for row in 0..std.num.min(count_rows(table), MAX_POINTS) {
+        points.push(read_point(table, row * width))
+    }
+    points
+}
+
+fn read_point(table: ResultTable, start: u64) -> ChartPoint {
+    let width = table.columns.len()
+    let label = if width > 1 { table.cells[start].text.clone() } else { table.columns[0].clone() }
+    let last = start + width - 1
+    let shown = if table.cells[last].is_null { "NULL" } else { table.cells[last].text.clone() }
+    ChartPoint { label: move label, value: parse_value(table.cells[last].text), shown: move shown }
+}
+
+fn parse_value(text: str) -> f32 {
+    try {
+        std.num.parse_f32(text)?
+    } catch {
+        std.Malformed { .. } => 0.0
+    }
+}
+
+fn find_largest(points: [ChartPoint]) -> f32 {
+    let largest: f32 = 0.0
+    for point in points {
+        largest = std.f32.max(largest, point.value.abs())
+    }
+    largest
+}
+
+fn find_peak(points: [ChartPoint]) -> u64 {
+    let peak: u64 = 0
+    for index in 0..points.len() {
+        if points[index].value > points[peak].value { peak = index }
+    }
+    peak
+}
+
+fn sum_values(points: [ChartPoint]) -> f32 {
+    let total: f32 = 0.0
+    for point in points {
+        total += std.f32.max(point.value, 0.0)
+    }
+    total
+}
+
+fn series_color(index: u64) -> ui.Color {
+    let slot = index % MAX_SLICES
+    if slot == 0 { return ui.Color.srgb(51u8, 142u8, 237u8, 1.0) }
+    if slot == 1 { return ui.Color.srgb(231u8, 102u8, 36u8, 1.0) }
+    if slot == 2 { return ui.Color.srgb(0u8, 168u8, 136u8, 1.0) }
+    if slot == 3 { return ui.Color.srgb(210u8, 142u8, 5u8, 1.0) }
+    if slot == 4 { return ui.Color.srgb(226u8, 77u8, 139u8, 1.0) }
+    if slot == 5 { return ui.Color.srgb(10u8, 172u8, 35u8, 1.0) }
+    if slot == 6 { return ui.Color.srgb(152u8, 135u8, 239u8, 1.0) }
+    ui.Color.srgb(235u8, 98u8, 99u8, 1.0)
+}

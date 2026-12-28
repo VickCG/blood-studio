@@ -1,0 +1,75 @@
+namespace studio
+
+const TILE_WIDTH: f32 = 380.0
+const TILE_HEIGHT: f32 = 230.0
+
+fn draw_boards(state: DeskState, mut v: ui.View<DeskMsg>) {
+    v.row("boards", ui.Box { h: .Fill, gap: 16.0 }) { mut v =>
+        draw_board_library(state, mut v)
+        v.col("canvas", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
+            draw_tiles(state.board, mut v)
+        }
+    }
+}
+
+fn draw_board_library(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    let boxed = field_style(mut v)
+    v.scroll("library", ui.Box { w: .Fixed { pt: LIST_WIDTH }, h: .Fill, gap: 4.0 }) { mut v =>
+        v.field("name", "New dashboard", state.board.name, ui.FieldSpec { style: boxed }) { move name =>
+            .Board(.NameBoard(move name))
+        }
+        ui.kit.button(mut v, "create", "Create", ui.kit.ButtonStyle { size: .Sm, fill: true }, .Dark, .Board(.Create))
+        draw_board_list(state.board, mut v)
+        v.text("add", "Add a saved chart", muted)
+        draw_addable_list(state.chart, mut v)
+    }
+}
+
+fn draw_board_list(board: BoardView, mut v: ui.View<DeskMsg>) {
+    for index in 0..board.boards.len() {
+        let style = pick_style(board.boards[index].id == board.current)
+        v.row_ix(index, ui.Box {}) { mut v =>
+            ui.kit.button(mut v, "board", board.boards[index].name, style, .Dark, .Board(.Open(index)))
+        }
+    }
+}
+
+fn draw_addable_list(draft: ChartDraft, mut v: ui.View<DeskMsg>) {
+    for index in 0..draft.saved.len() {
+        v.row_ix(SHOWN_ITEMS + index, ui.Box {}) { mut v =>
+            ui.kit.button(mut v, "add", draft.saved[index].name, pick_style(false), .Dark, .Board(.AddChart(index)))
+        }
+    }
+}
+
+fn draw_tiles(board: BoardView, mut v: ui.View<DeskMsg>) {
+    if board.current == 0 {
+        v.label("Create or open a dashboard")
+        return
+    }
+    let title = v.style(ui.Style { font: ui.Font.sized(18.0, ui.FACE_SEMIBOLD) })
+    v.text("title", board.title, title)
+    v.scroll("tiles", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
+        for line in 0..(board.tiles.len() + 1) / 2 {
+            v.row_ix(line, ui.Box { gap: 12.0 }) { mut v => draw_tile_pair(board, mut v, line * 2) }
+        }
+    }
+}
+
+fn draw_tile_pair(board: BoardView, mut v: ui.View<DeskMsg>, first: u64) {
+    v.col("left", ui.Box { w: .Hug }) { mut v => draw_tile(board.tiles[first], mut v) }
+    if first + 1 >= board.tiles.len() { return }
+    v.col("right", ui.Box { w: .Hug }) { mut v => draw_tile(board.tiles[first + 1], mut v) }
+}
+
+fn draw_tile(tile: Tile, mut v: ui.View<DeskMsg>) {
+    let theme = ui.Theme.dark()
+    let card = v.style(ui.Style { bg: .Some(theme.surface), radius: 8.0, pad: ui.Insets.all(10.0), clip_children: true })
+    let title = v.style(ui.Style { font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD) })
+    v.col("card", ui.Box { w: .Fixed { pt: TILE_WIDTH }, h: .Fixed { pt: TILE_HEIGHT + 40.0 }, gap: 8.0, style: card }) { mut v =>
+        v.text("name", tile.name, title)
+        if tile.problem != "" { v.label(tile.problem) }
+        draw_chart(tile.table, mut v, ChartFrame { viz: tile.viz, width: TILE_WIDTH - 20.0, height: TILE_HEIGHT })
+    }
+}

@@ -1,0 +1,91 @@
+namespace studio
+
+fn update_chart(mut state: DeskState, move msg: ChartMsg)
+    needs { std.sys.Fs, std.sys.Clock } {
+    try {
+        apply_chart_msg(mut state, move msg)?
+    } catch {
+        Failure { code, message, .. } => { state.notice = "$code: $message" }
+    }
+}
+
+fn apply_chart_msg(mut state: DeskState, move msg: ChartMsg)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    match move msg {
+        ChartMsg.NameDataset(name) => state.chart.dataset_name = move name
+        ChartMsg.SaveDataset => save_dataset(mut state)?
+        ChartMsg.PickDataset(index) => pick_dataset(mut state, index)?
+        ChartMsg.PickDimension(index) => state.chart.dimension = column_at(state.chart, index)
+        ChartMsg.PickAggregate(index) => state.chart.aggregate = index
+        ChartMsg.PickMeasure(index) => state.chart.measure = column_at(state.chart, index)
+        ChartMsg.PickViz(index) => state.chart.viz = index
+        ChartMsg.NameChart(name) => state.chart.name = move name
+        ChartMsg.Preview => preview_chart(mut state)?
+        ChartMsg.Save => save_chart(mut state)?
+        ChartMsg.Open(index) => open_chart(mut state, index)?
+    }
+}
+
+fn column_at(draft: ChartDraft, index: u64) -> str {
+    if index >= draft.columns.len() { return "" }
+    draft.columns[index].clone()
+}
+
+fn save_dataset(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    check_name(state.chart.dataset_name)?
+    if state.database == "" || state.sql == "" { fail reject_input("run a query first") }
+    let body = std.bytes.Bytes.new()
+    body.push_str("{\"database\":")
+    push_quoted(mut body, state.database)
+    body.push_str(",\"sql\":")
+    push_quoted(mut body, state.sql)
+    body.push_byte('}')
+    let draft = ObjectDraft { kind: "dataset", name: state.chart.dataset_name.clone(), body: finish_json(move body)? }
+    let _ = create_object(state.settings, draft)?
+    state.chart.dataset_name = ""
+    state.notice = "Dataset saved. Open Charts to use it."
+}
+
+fn pick_dataset(mut state: DeskState, index: u64)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if index >= state.chart.datasets.len() { return }
+    state.chart.dataset = state.chart.datasets[index].id
+    state.chart.dimension = ""
+    state.chart.measure = ""
+    state.result = empty_table()
+    load_columns(mut state)?
+}
+
+fn load_columns(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let body = std.bytes.Bytes.new()
+    body.push_str("{\"dataset\":${state.chart.dataset}}")
+    let reply = dataset_data(state.settings, data_call(move body))?
+    let table = read_result(reply)?
+    state.chart.columns = []
+    for column in table.columns {
+        state.chart.columns.push(column.clone())
+    }
+}
+
+fn preview_chart(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if state.chart.dataset == 0 { fail reject_input("pick a dataset first") }
+    let body = std.bytes.Bytes.new()
+    body.push_str("{\"spec\":")
+    body.push_bytes(encode_chart_spec(state.chart).view_of())
+    body.push_byte('}')
+    state.result = empty_table()
+    state.first_row = 0
+    let reply = chart_data(state.settings, data_call(move body))?
+    state.result = read_result(reply)?
+}
+
+fn save_chart(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    check_name(state.chart.name)?
+    preview_chart(mut state)?
+    let spec = encode_chart_spec(state.chart)
+    let draft = ObjectDraft { kind: "chart", name: state.chart.name.clone(), body: finish_json(move spec)? }
+    let _ = create_object(state.settings, draft)?
+    state.chart.saved = list_saved(state.settings, "chart")?
+    state.chart.name = ""
+    state.notice = "Chart saved."
+}

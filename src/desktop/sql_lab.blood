@@ -5,6 +5,7 @@ fn draw_sql_lab(state: DeskState, mut v: ui.View<DeskMsg>) {
         draw_schema(state, mut v)
         v.col("work", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
             draw_editor(state, mut v)
+            draw_dataset_saver(state, mut v)
             draw_result(state, mut v)
         }
     }
@@ -17,6 +18,9 @@ fn draw_schema(state: DeskState, mut v: ui.View<DeskMsg>) {
         draw_database_list(state, mut v)
         v.text("tables", "Tables", muted)
         draw_table_list(state, mut v)
+        draw_saved_queries(state.library, mut v)
+        draw_history(state.library, mut v)
+        draw_import(state.library, mut v)
     }
 }
 
@@ -45,11 +49,25 @@ fn draw_editor(state: DeskState, mut v: ui.View<DeskMsg>) {
         font: ui.Font.sized(14.0, ui.FACE_MONO),
         bg: .Some(ui.Theme.dark().surface),
         pad: ui.Insets.xy(10.0, 8.0),
+        border: .Some(ui.Theme.dark().border),
+        border_w: 1.0,
         radius: 6.0
     })
     let run = ui.kit.ButtonStyle { kind: .Primary, disabled: state.database == "" }
     v.row("editor", ui.Box { gap: 8.0, align: .Center }) { mut v =>
         v.field("sql", "SQL query", state.sql, ui.FieldSpec { style: mono }) { move sql => .EditSql(move sql) }
         ui.kit.button(mut v, "run", "Run", run, .Dark, .RunSql)
+    }
+}
+
+fn draw_dataset_saver(state: DeskState, mut v: ui.View<DeskMsg>) {
+    if state.result.columns.len() == 0 { return }
+    let boxed = field_style(mut v)
+    v.row("saver", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.field("dataset", "Name to save as", state.chart.dataset_name, ui.FieldSpec { w: .Fixed { pt: 240.0 }, style: boxed }) { move name =>
+            .Chart(.NameDataset(move name))
+        }
+        ui.kit.button(mut v, "keep", "Save as dataset", ui.kit.ButtonStyle { size: .Sm }, .Dark, .Chart(.SaveDataset))
+        ui.kit.button(mut v, "query", "Save query", ui.kit.ButtonStyle { size: .Sm }, .Dark, .Library(.SaveQuery))
     }
 }

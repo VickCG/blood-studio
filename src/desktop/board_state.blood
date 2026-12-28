@@ -1,0 +1,29 @@
+namespace studio
+
+const MAX_TILES: u64 = 12
+
+pub enum BoardMsg {
+    NameBoard(str)
+    Create
+    Open(u64)
+    AddChart(u64)
+}
+
+pub struct Tile {
+    pub name: str
+    pub viz: u64
+    pub table: ResultTable
+    pub problem: str
+}
+
+pub struct BoardView {
+    pub boards: Vec<SavedItem>
+    pub name: str
+    pub current: u64
+    pub title: str
+    pub tiles: Vec<Tile>
+}
+
+fn new_board_view() -> BoardView {
+    BoardView { boards: [], name: "", current: 0, title: "", tiles: [] }
+}

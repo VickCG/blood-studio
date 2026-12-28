@@ -1,0 +1,22 @@
+namespace studio
+
+fn draw_alerts(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    let boxed = field_style(mut v)
+    v.text("about", "An alert watches the query currently in SQL Lab. Alerts are checked when you open this page.", muted)
+    v.text("query", state.sql, muted)
+    v.row("form", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.field("name", "Alert name", state.alert.name, ui.FieldSpec { w: .Fixed { pt: 220.0 }, style: boxed }) { move name =>
+            .Alert(.NameAlert(move name))
+        }
+        ui.kit.segments(mut v, "condition", ALERT_CONDITIONS, state.alert.condition, 160.0, .Dark) { index =>
+            .Alert(.PickCondition(index))
+        }
+        v.field("threshold", "Threshold", state.alert.threshold, ui.FieldSpec { w: .Fixed { pt: 120.0 }, style: boxed }) { move text =>
+            .Alert(.EditThreshold(move text))
+        }
+        ui.kit.button(mut v, "create", "Create", ui.kit.ButtonStyle { kind: .Primary }, .Dark, .Alert(.Create))
+        ui.kit.button(mut v, "check", "Check now", ui.kit.ButtonStyle {}, .Dark, .Alert(.Check))
+    }
+    draw_result(state, mut v)
+}

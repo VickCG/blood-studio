@@ -8,25 +8,49 @@ fn update_desk(mut state: DeskState, move msg: DeskMsg)
         DeskMsg.PickDatabase(index) => pick_database(mut state, index)
         DeskMsg.PickTable(index) => pick_table(mut state, index)
         DeskMsg.EditSql(sql) => state.sql = move sql
-        DeskMsg.RunSql => run_sql(mut state)
+        DeskMsg.RunSql => run_and_record(mut state)
         DeskMsg.TurnPage(is_forward) => turn_page(mut state, is_forward)
-        DeskMsg.Refresh => refresh_page(mut state)
+        DeskMsg.Chart(chart) => update_chart(mut state, move chart)
+        DeskMsg.Board(board) => update_board(mut state, move board)
+        DeskMsg.Library(library) => update_library(mut state, move library)
+        DeskMsg.Alert(alert) => update_alert(mut state, move alert)
     }
 }
 
-fn show_page(mut state: DeskState, page: DeskPage) needs { std.sys.Fs } {
+fn show_page(mut state: DeskState, page: DeskPage)
+    needs { std.sys.Fs, std.sys.Clock } {
     state.page = page
     state.first_row = 0
     state.result = empty_table()
     match page {
-        DeskPage.SqlLab => load_databases(mut state)
+        DeskPage.SqlLab => load_sql_lab(mut state)
+        DeskPage.Charts => load_library(mut state)
+        DeskPage.Dashboards => load_library(mut state)
+        DeskPage.Alerts => update_alert(mut state, .Check)
         DeskPage.Runs => load_runs(mut state)
     }
 }
 
-fn refresh_page(mut state: DeskState) needs { std.sys.Fs } {
-    let page = state.page
-    show_page(mut state, page)
+fn load_sql_lab(mut state: DeskState) needs { std.sys.Fs } {
+    load_databases(mut state)
+    load_queries(mut state)
+}
+
+fn run_and_record(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } {
+    run_sql(mut state)
+    load_queries(mut state)
+}
+
+fn load_library(mut state: DeskState) needs { std.sys.Fs } {
+    try {
+        state.chart.datasets = list_saved(state.settings, "dataset")?
+        state.chart.saved = list_saved(state.settings, "chart")?
+        state.board.boards = list_saved(state.settings, "dashboard")?
+        state.board.current = 0
+        state.board.tiles = []
+    } catch {
+        Failure { message, .. } => { state.notice = message }
+    }
 }
 
 fn pick_database(mut state: DeskState, index: u64)
@@ -41,7 +65,7 @@ fn pick_table(mut state: DeskState, index: u64)
     needs { std.sys.Fs, std.sys.Clock } {
     if index >= state.tables.len() { return }
     state.sql = "SELECT * FROM ${quote_identifier(state.tables[index])} LIMIT 100"
-    run_sql(mut state)
+    run_and_record(mut state)
 }
 
 fn turn_page(mut state: DeskState, is_forward: bool) {
