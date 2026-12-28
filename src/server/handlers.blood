@@ -67,6 +67,7 @@ fn handle_data(settings: Settings, call: Call)
 fn handle_change(settings: Settings, call: Call)
     -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     if call.route == ROUTE_HISTORY { return list_history(settings)? }
+    if call.route == ROUTE_PIPELINE_RUNS { return list_pipeline_runs(settings)? }
     if call.route == ROUTE_OBJECT_CREATE { return create_object(settings, read_draft(call)?)? }
     if call.route == ROUTE_OBJECT_DELETE { return delete_object(settings, object_key(call)?)? }
     if call.route == ROUTE_OBJECT_UPDATE {

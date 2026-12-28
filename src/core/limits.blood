@@ -13,5 +13,6 @@ pub const MAX_LIST_ITEMS: u64 = 64
 pub const MAX_CSV_COLUMNS: u64 = 256
 pub const MAX_STATE_BYTES: u64 = 65_536
 pub const MAX_REJECT_BYTES: u64 = 65_536
+pub const MAX_DIAGNOSTIC_BYTES: u64 = 4_096
 pub const MAX_ASSET_BYTES: u64 = 1_048_576
 pub const NANOS_PER_SECOND: i64 = 1_000_000_000

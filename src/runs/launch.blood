@@ -1,0 +1,129 @@
+namespace studio
+
+const ETL_ENVIRONMENT: [str; 9] = ["PATH", "HOME", "PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGPASSFILE", "PGSSLMODE"]
+const TRUNCATION_MARK: str = " [truncated]"
+const EXIT_REJECTED: u8 = 3
+
+fn etl_environment() -> Vec<str> needs { std.sys.Env } {
+    let entries: Vec<str> = []
+    for name in ETL_ENVIRONMENT {
+        if std.sys.Env.var(name) is .Some(value) { entries.push("$name=$value") }
+    }
+    entries
+}
+
+fn plan_command(settings: Settings, plan: str)
+    -> std.sys.Command needs { std.sys.Env } fails { Failure } {
+    let command = std.sys.command(settings.etl_path)
+    try {
+        std.sys.arg(mut command, "run")
+        std.sys.arg(mut command, std.path.file_name(plan)?)
+        std.sys.in_dir(mut command, std.path.parent(plan)?)
+    } catch {
+        std.NotFound { .. } => { fail reject_input("the plan path does not name a file") }
+    }
+    command.env = .Some(etl_environment())
+    command
+}
+
+fn read_count(node: std.json.DocNode, key: str) -> bsqlite.OwnedVal {
+    if node.get(key) is .Some(child) && child.as_i64() is .Some(number) {
+        return bsqlite.OwnedVal.Int(number)
+    }
+    bsqlite.OwnedVal.Null
+}
+
+fn empty_counts() -> RunCounts {
+    RunCounts { rows: bsqlite.OwnedVal.Null, rejected: bsqlite.OwnedVal.Null, filtered: bsqlite.OwnedVal.Null }
+}
+
+fn read_counts(report: str) -> RunCounts {
+    try {
+        let document = std.json.Doc.parse(report)?
+        let root = document.root()
+        RunCounts {
+            rows: read_count(root, "rows"),
+            rejected: read_count(root, "rejected"),
+            filtered: read_count(root, "filtered")
+        }
+    } catch {
+        std.json.Bad => empty_counts()
+    }
+}
+
+fn bounded_diagnostic(text: str) -> str {
+    let bytes: [u8] = text
+    if bytes.len() <= MAX_DIAGNOSTIC_BYTES { return text.clone() }
+    let end = MAX_DIAGNOSTIC_BYTES
+    while end > 0 && (bytes[end] & 0xC0) == 0x80 {
+        end -= 1
+    }
+    try {
+        "${std.text.from_utf8_slice(bytes[0..end])?}$TRUNCATION_MARK"
+    } catch {
+        std.Malformed => TRUNCATION_MARK.clone()
+    }
+}
+
+fn read_exit_code(status: std.sys.Exit) -> Option<u8> {
+    match status {
+        .Code { code } => .Some(code)
+        _ => .None
+    }
+}
+
+fn name_status(exit_code: Option<u8>) -> str {
+    let .Some(code) = exit_code else { return "failed" }
+    if code == 0 { return "succeeded" }
+    if code == EXIT_REJECTED { return "rejected" }
+    "failed"
+}
+
+fn describe_outcome(output: std.sys.Output) -> RunOutcome {
+    let exit_code = read_exit_code(output.status)
+    let stored: bsqlite.OwnedVal = if exit_code is .Some(code) {
+        bsqlite.OwnedVal.Int(code.to_i64())
+    } else {
+        bsqlite.OwnedVal.Null
+    }
+    RunOutcome {
+        status: name_status(exit_code),
+        exit_code: stored,
+        duration_ms: bsqlite.OwnedVal.Int(output.elapsed_ms.to_i64()),
+        counts: read_counts(output.stdout),
+        error: bounded_diagnostic(output.stderr)
+    }
+}
+
+fn describe_start_failure() -> RunOutcome {
+    RunOutcome {
+        status: "failed",
+        exit_code: bsqlite.OwnedVal.Null,
+        duration_ms: bsqlite.OwnedVal.Null,
+        counts: empty_counts(),
+        error: "E_START: blood-etl could not be started"
+    }
+}
+
+fn launch_etl(command: std.sys.Command) -> RunOutcome needs { std.sys.Process } {
+    try {
+        describe_outcome(std.sys.Process.run_status(command)?)
+    } catch {
+        std.sys.IoError { .. } => describe_start_failure()
+    }
+}
+
+fn run_plan(settings: Settings, plan: str)
+    -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    if !is_file(plan) { fail reject_missing("the plan file does not exist") }
+    let command = plan_command(settings, plan)?
+    let id = open_run(settings, plan)?
+    let outcome = launch_etl(command)
+    close_run(settings, id, outcome)?
+
+    std.sys.Stdio.eprintln("run $id ${outcome.status} ${outcome.error}")
+    match outcome.exit_code {
+        .Int(code) => code.to_u8()
+        _ => 1
+    }
+}

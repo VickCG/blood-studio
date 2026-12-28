@@ -1,0 +1,14 @@
+namespace studio
+
+fn run_from_arguments(arguments: Vec<str>)
+    -> u8 needs { std.sys.Env, std.sys.Random, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio }
+    fails { StartupError, Failure } {
+    if arguments.len() < 2 { fail StartupError { message: USAGE } }
+    let flags: Vec<str> = []
+    for index in 2..arguments.len() {
+        flags.push(arguments[index].clone())
+    }
+    let settings = read_settings(flags)?
+    prepare_store(settings)?
+    run_plan(settings, arguments[1])?
+}
