@@ -1,0 +1,70 @@
+namespace studio
+
+const CONTENT_POLICY: str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+
+pub layer StudioApp(settings: Settings): http.App needs { std.sys.Fs, std.sys.Clock } {
+    fn routes(mut builder: http.RouterBuilder) fails { http.RouteConflict } {
+        register_public(mut builder)?
+        register_reads(mut builder)?
+        register_admin(mut builder)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        secure_response(respond(req, settings))
+    }
+}
+
+fn secure_response(move response: http.Response) -> http.Response {
+    response
+        .with_header("Content-Security-Policy", CONTENT_POLICY)
+        .with_header("X-Content-Type-Options", "nosniff")
+        .with_header("Referrer-Policy", "no-referrer")
+        .with_header("Cache-Control", "no-store")
+}
+
+fn respond(req: http.Request, settings: Settings)
+    -> http.Response needs { std.sys.Fs, std.sys.Clock } {
+    if http.unmatched_response(req) is .Some(answer) { return answer }
+    try {
+        dispatch(req, settings)?
+    } catch {
+        failure => http.Response.error_json(failure.status, failure.code, failure.message)
+    }
+}
+
+fn read_call(req: http.Request, role: Role) -> Call {
+    let body = std.slice.to_vec(req.body_bytes())
+    let first = req.param(0) ?? ""
+    let second = req.param(1) ?? ""
+    Call {
+        role: role,
+        route: req.route_id,
+        kind: first.clone(),
+        id: second.clone(),
+        database: first.clone(),
+        table: second.clone(),
+        body: move body
+    }
+}
+
+fn dispatch(req: http.Request, settings: Settings)
+    -> http.Response needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if req.route_id == ROUTE_INDEX {
+        check_host(req, settings)?
+        return serve_asset(settings, "index.html")?
+    }
+    if req.route_id == ROUTE_ASSET {
+        check_host(req, settings)?
+        return serve_asset(settings, req.param(0) ?? "")?
+    }
+    let call = read_call(req, authenticate(req, settings)?)
+    let reply = answer_call(settings, call)?
+    http.Response.text(200, move reply).with_content_type("application/json")
+}
+
+fn answer_call(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if call.route < FIRST_ADMIN_ROUTE { return handle_read(settings, call)? }
+    require_admin(call.role)?
+    handle_data(settings, call)?
+}

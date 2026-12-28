@@ -1,0 +1,45 @@
+namespace studio
+
+const INSERT_HISTORY: str = "INSERT INTO history(database, sql, ran) VALUES(?1, ?2, ?3)"
+const TRIM_HISTORY: str = "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT ?1)"
+const SELECT_HISTORY: str = "SELECT id, database, sql, ran FROM history ORDER BY id DESC"
+
+fn record_history(settings: Settings, entry: QueryRequest)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let inserted = StoreRequest {
+        sql: INSERT_HISTORY,
+        params: [
+            bsqlite.OwnedVal.text(entry.database),
+            bsqlite.OwnedVal.text(entry.sql),
+            bsqlite.OwnedVal.Int(now_seconds())
+        ]
+    }
+    let _ = change_store(settings, inserted)?
+
+    let kept = bsqlite.OwnedVal.Int(MAX_HISTORY_ROWS.to_i64())
+    let _ = change_store(settings, StoreRequest { sql: TRIM_HISTORY, params: [kept] })?
+}
+
+fn list_history(settings: Settings) -> str needs { std.sys.Fs } fails { Failure } {
+    let found = query_store(settings, StoreRequest { sql: SELECT_HISTORY, params: [] })?
+    let out = std.bytes.Bytes.new()
+    out.push_byte('[')
+    for index in 0..found.rows.len() {
+        if index > 0 { out.push_byte(',') }
+        emit_history_row(mut out, found.rows[index])
+    }
+    out.push_byte(']')
+    finish_json(move out)?
+}
+
+fn emit_history_row(mut out: std.bytes.Bytes, row: bsqlite.OutRow) {
+    out.push_str("{\"id\":")
+    push_value(mut out, row.vals[0])
+    out.push_str(",\"database\":")
+    push_value(mut out, row.vals[1])
+    out.push_str(",\"sql\":")
+    push_value(mut out, row.vals[2])
+    out.push_str(",\"ran\":")
+    push_value(mut out, row.vals[3])
+    out.push_byte('}')
+}

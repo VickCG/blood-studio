@@ -1,0 +1,79 @@
+namespace studio
+
+const USAGE: str = "Usage: blood-studio --data DIR [--runs DIR] [--web DIR] [--port N] [--all-interfaces]"
+const EXPOSE_FLAG: str = "--all-interfaces"
+
+pub struct StartupError {
+    pub message: str
+}
+
+fn apply_flag(mut settings: Settings, flag: str, value: str) fails { StartupError } {
+    if flag == "--data" {
+        settings.data_dir = value.clone()
+        return
+    }
+    if flag == "--runs" {
+        settings.runs_dir = value.clone()
+        return
+    }
+    if flag == "--web" {
+        settings.web_dir = value.clone()
+        return
+    }
+    if flag == "--port" {
+        settings.port = parse_port(value)?
+        return
+    }
+    fail StartupError { message: USAGE }
+}
+
+fn parse_port(value: str) -> u16 fails { StartupError } {
+    let port: u64 = try {
+        std.num.parse_u64(value)?
+    } catch {
+        std.Malformed { .. } => { fail StartupError { message: "E_PORT: not a number" } }
+        std.Overflow { .. } => { fail StartupError { message: "E_PORT: not a number" } }
+    }
+    if port == 0 || port > 65_535 { fail StartupError { message: "E_PORT: use a port from 1 to 65535" } }
+    port.to_u16()
+}
+
+fn read_settings(arguments: Vec<str>) -> Settings needs { std.sys.Env } fails { StartupError } {
+    let settings = Settings {
+        data_dir: "",
+        runs_dir: "",
+        web_dir: "web",
+        port: DEFAULT_PORT,
+        is_exposed: false,
+        admin_token: std.sys.Env.var("STUDIO_TOKEN") ?? "",
+        viewer_token: std.sys.Env.var("STUDIO_VIEWER_TOKEN") ?? ""
+    }
+    let index: u64 = 0
+    while index < arguments.len() {
+        index += take_argument(mut settings, arguments, index)?
+    }
+    check_settings(settings)?
+    settings
+}
+
+fn take_argument(mut settings: Settings, arguments: Vec<str>, index: u64)
+    -> u64 fails { StartupError } {
+    let flag = arguments[index].clone()
+    if flag == EXPOSE_FLAG {
+        settings.is_exposed = true
+        return 1
+    }
+    if index + 1 >= arguments.len() { fail StartupError { message: USAGE } }
+    apply_flag(mut settings, flag, arguments[index + 1])?
+    2
+}
+
+fn check_settings(settings: Settings) fails { StartupError } {
+    if settings.data_dir == "" { fail StartupError { message: USAGE } }
+    if settings.is_exposed && settings.admin_token == "" {
+        fail StartupError { message: "E_TOKEN: set STUDIO_TOKEN before listening on all interfaces" }
+    }
+    if settings.viewer_token != "" && settings.admin_token == "" {
+        fail StartupError { message: "E_TOKEN: STUDIO_VIEWER_TOKEN also needs STUDIO_TOKEN" }
+    }
+}

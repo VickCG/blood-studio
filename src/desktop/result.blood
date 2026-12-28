@@ -1,0 +1,53 @@
+namespace studio
+
+fn read_result(text: str) -> ResultTable fails { Failure } {
+    let document = parse_stored(text)?
+    let root = document.root()
+    let table = empty_table()
+    read_columns(mut table, root)
+    read_cells(mut table, root)
+    if root.get("truncated") is .Some(flag) && flag.as_bool() is .Some(is_truncated) {
+        table.is_truncated = is_truncated
+    }
+    table
+}
+
+fn read_columns(mut table: ResultTable, root: std.json.DocNode) {
+    let .Some(columns) = root.get("columns") else { return }
+    for index in 0..columns.len() {
+        if columns.at(index) is .Some(column) {
+            table.columns.push(describe_value(column).text.clone())
+        }
+    }
+}
+
+fn read_cells(mut table: ResultTable, root: std.json.DocNode) {
+    let .Some(rows) = root.get("rows") else { return }
+    let width = table.columns.len()
+    if width == 0 { return }
+    for index in 0..rows.len() * width {
+        table.cells.push(read_cell(rows, CellKey { row: index / width, column: index % width }))
+    }
+}
+
+@derive(Copy)
+struct CellKey {
+    row: u64
+    column: u64
+}
+
+fn read_cell(rows: std.json.DocNode, key: CellKey) -> ResultCell {
+    if rows.at(key.row) is .Some(row) && row.at(key.column) is .Some(value) {
+        return describe_value(value)
+    }
+    ResultCell { text: "", is_null: true }
+}
+
+fn describe_value(value: std.json.DocNode) -> ResultCell {
+    if value.as_str() is .Some(text) {
+        return ResultCell { text: text.clone(), is_null: false }
+    }
+    let raw = value.encode()
+    if raw == "null" { return ResultCell { text: "NULL", is_null: true } }
+    ResultCell { text: move raw, is_null: false }
+}

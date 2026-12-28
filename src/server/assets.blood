@@ -1,0 +1,29 @@
+namespace studio
+
+fn content_type_of(file: str) -> str {
+    if file.ends_with(".html") { return "text/html; charset=utf-8" }
+    if file.ends_with(".js") { return "text/javascript; charset=utf-8" }
+    if file.ends_with(".css") { return "text/css; charset=utf-8" }
+    ""
+}
+
+fn serve_asset(settings: Settings, file: str)
+    -> http.Response needs { std.sys.Fs } fails { Failure } {
+    let content_type = content_type_of(file)
+    let is_allowed = content_type != "" && !file.starts_with(".") && has_only_file_symbols(file)
+    let path = "${settings.web_dir}/$file"
+    if !is_allowed || !is_file(path) { fail reject_missing("unknown page") }
+    http.Response.text(200, read_asset(path)?).with_content_type(content_type)
+}
+
+fn read_asset(path: str) -> str needs { std.sys.Fs } fails { Failure } {
+    let text: str = try {
+        if std.sys.Fs.stat(path)?.len > MAX_ASSET_BYTES { return "" }
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => { fail reject_storage() }
+        std.Malformed { .. } => { fail reject_storage() }
+    }
+    if text == "" { fail reject_storage() }
+    text
+}

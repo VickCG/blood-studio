@@ -1,0 +1,48 @@
+namespace studio
+
+const ROUTE_INDEX: u32 = 1
+const ROUTE_ASSET: u32 = 2
+const ROUTE_ME: u32 = 10
+const ROUTE_OBJECT_LIST: u32 = 11
+const ROUTE_OBJECT_GET: u32 = 12
+const ROUTE_CHART_DATA: u32 = 13
+const ROUTE_DATASET_DATA: u32 = 14
+const ROUTE_RUNS: u32 = 15
+const ROUTE_DATABASES: u32 = 20
+const ROUTE_TABLES: u32 = 21
+const ROUTE_UPLOAD: u32 = 22
+const ROUTE_QUERY: u32 = 23
+const ROUTE_HISTORY: u32 = 24
+const ROUTE_OBJECT_CREATE: u32 = 25
+const ROUTE_OBJECT_UPDATE: u32 = 26
+const ROUTE_OBJECT_DELETE: u32 = 27
+const ROUTE_REJECTS: u32 = 28
+const ROUTE_TABLE_INFO: u32 = 29
+const FIRST_ADMIN_ROUTE: u32 = 20
+
+fn register_public(mut builder: http.RouterBuilder) fails { http.RouteConflict } {
+    builder.add(.Get, "/", ROUTE_INDEX)?
+    builder.add(.Get, "/assets/{file}", ROUTE_ASSET)?
+}
+
+fn register_reads(mut builder: http.RouterBuilder) fails { http.RouteConflict } {
+    builder.add(.Get, "/api/me", ROUTE_ME)?
+    builder.add(.Get, "/api/objects/{kind}", ROUTE_OBJECT_LIST)?
+    builder.add(.Get, "/api/objects/{kind}/{id}", ROUTE_OBJECT_GET)?
+    builder.add(.Post, "/api/chart-data", ROUTE_CHART_DATA)?
+    builder.add(.Post, "/api/dataset-data", ROUTE_DATASET_DATA)?
+    builder.add(.Get, "/api/runs", ROUTE_RUNS)?
+}
+
+fn register_admin(mut builder: http.RouterBuilder) fails { http.RouteConflict } {
+    builder.add(.Get, "/api/databases", ROUTE_DATABASES)?
+    builder.add(.Get, "/api/databases/{database}", ROUTE_TABLES)?
+    builder.add(.Post, "/api/databases/{database}/{table}", ROUTE_UPLOAD)?
+    builder.add(.Post, "/api/query", ROUTE_QUERY)?
+    builder.add(.Get, "/api/history", ROUTE_HISTORY)?
+    builder.add(.Post, "/api/objects/{kind}", ROUTE_OBJECT_CREATE)?
+    builder.add(.Put, "/api/objects/{kind}/{id}", ROUTE_OBJECT_UPDATE)?
+    builder.add(.Delete, "/api/objects/{kind}/{id}", ROUTE_OBJECT_DELETE)?
+    builder.add(.Post, "/api/run-rejects", ROUTE_REJECTS)?
+    builder.add(.Post, "/api/table-info", ROUTE_TABLE_INFO)?
+}

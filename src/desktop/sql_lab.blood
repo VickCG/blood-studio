@@ -1,0 +1,55 @@
+namespace studio
+
+fn draw_sql_lab(state: DeskState, mut v: ui.View<DeskMsg>) {
+    v.row("lab", ui.Box { h: .Fill, gap: 16.0 }) { mut v =>
+        draw_schema(state, mut v)
+        v.col("work", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
+            draw_editor(state, mut v)
+            draw_result(state, mut v)
+        }
+    }
+}
+
+fn draw_schema(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    v.scroll("schema", ui.Box { w: .Fixed { pt: 200.0 }, h: .Fill, gap: 4.0 }) { mut v =>
+        v.text("databases", "Databases", muted)
+        draw_database_list(state, mut v)
+        v.text("tables", "Tables", muted)
+        draw_table_list(state, mut v)
+    }
+}
+
+fn draw_database_list(state: DeskState, mut v: ui.View<DeskMsg>) {
+    for index in 0..std.num.min(state.databases.len(), SHOWN_DATABASES) {
+        let name = state.databases[index]
+        let kind: ui.kit.ButtonKind = if name == state.database { .Secondary } else { .Ghost }
+        let style = ui.kit.ButtonStyle { kind: kind, size: .Sm, fill: true }
+        v.row_ix(index, ui.Box {}) { mut v =>
+            ui.kit.button(mut v, "database", name, style, .Dark, .PickDatabase(index))
+        }
+    }
+}
+
+fn draw_table_list(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let style = ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, fill: true }
+    for index in 0..state.tables.len() {
+        v.row_ix(PAGE_ROWS + index, ui.Box {}) { mut v =>
+            ui.kit.button(mut v, "table", state.tables[index], style, .Dark, .PickTable(index))
+        }
+    }
+}
+
+fn draw_editor(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let mono = v.style(ui.Style {
+        font: ui.Font.sized(14.0, ui.FACE_MONO),
+        bg: .Some(ui.Theme.dark().surface),
+        pad: ui.Insets.xy(10.0, 8.0),
+        radius: 6.0
+    })
+    let run = ui.kit.ButtonStyle { kind: .Primary, disabled: state.database == "" }
+    v.row("editor", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.field("sql", "SQL query", state.sql, ui.FieldSpec { style: mono }) { move sql => .EditSql(move sql) }
+        ui.kit.button(mut v, "run", "Run", run, .Dark, .RunSql)
+    }
+}

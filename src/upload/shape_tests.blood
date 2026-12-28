@@ -1,0 +1,32 @@
+namespace studio
+
+fn shape_of(text: str) -> CsvShape fails { Failure } {
+    let data = std.bytes.of_str(text)
+    scan_shape(data.view_of())?
+}
+
+test "codes with leading zeros stay text" {
+    let shape = shape_of("code,count,price\n001,5,1.50\n002,,2\n")?
+    assert shape.rows == 2
+    assert shape.kinds[0] == .Text
+    assert shape.kinds[1] == .Integer
+    assert shape.kinds[2] == .Real
+}
+
+test "numbers that would lose precision stay text" {
+    assert classify("0.12345678901234567") == .Text
+    assert classify("99999999999999999999") == .Text
+    assert merge_kinds(.LongInteger, .Real) == .Text
+    assert classify("-0.5") == .Real
+    assert classify("1e5") == .Text
+}
+
+test "a row with the wrong number of fields is refused" {
+    let refused = try shape_of("a,b\n1\n")
+    assert refused.is_err()
+}
+
+test "duplicate column names are refused without regard to case" {
+    let refused = try shape_of("Id,id\n1,2\n")
+    assert refused.is_err()
+}

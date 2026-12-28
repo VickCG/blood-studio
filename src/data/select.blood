@@ -1,0 +1,97 @@
+namespace studio
+
+pub struct Selection {
+    pub path: str
+    pub sql: str
+    pub params: Vec<bsqlite.OwnedVal>
+    pub limit: u64
+}
+
+pub struct ResultWriter {
+    pub out: std.bytes.Bytes
+    pub limit: u64
+    pub count: u64
+    pub is_truncated: bool
+}
+
+fn write_selection(mut out: std.bytes.Bytes, selection: Selection)
+    needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if selection.sql.len() > MAX_SQL_BYTES { fail reject_input("the SQL text is too long") }
+    let writer = ResultWriter { out: std.bytes.Bytes.new(), limit: selection.limit, count: 0, is_truncated: false }
+    try {
+        run_selection(mut writer, selection)?
+    } catch {
+        error => { fail describe_database_error(error) }
+    }
+    out.push_bytes(writer.out.view_of())
+}
+
+fn run_selection(mut writer: ResultWriter, selection: Selection)
+    needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open(selection.path)?
+    defer bsqlite.Database.close(move db)
+    db.set_clock_wall_ns(std.sys.Clock.wall().ns)
+
+    let statement = db.prepare(selection.sql)?
+    let bound = try bind_parameters(mut statement, selection.params)
+    let emitted = try emit_result(mut writer, mut statement, mut db)
+    close_statement(move statement, mut db)?
+    if bound is .Err(error) { fail error }
+    if emitted is .Err(error) { fail error }
+}
+
+fn bind_parameters(mut statement: bsqlite.Statement, params: [bsqlite.OwnedVal])
+    fails { bsqlite.Error } {
+    for index in 0..params.len() {
+        statement.bind((index + 1).to_u32(), params[index].clone())?
+    }
+}
+
+fn close_statement(move statement: bsqlite.Statement, mut db: bsqlite.Database)
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    match bsqlite.Statement.finish(move statement, mut db) {
+        .Closed => {}
+        .Failed(error) => { fail error }
+        .WrongOwner(orphan) => { close_statement(move orphan, mut db)? }
+    }
+}
+
+fn emit_result(mut writer: ResultWriter, mut statement: bsqlite.Statement, mut db: bsqlite.Database)
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    emit_columns(mut writer, statement)?
+    writer.out.push_str(",\"rows\":[")
+    while statement.step(mut db)? is .Row {
+        if is_full(writer) {
+            writer.is_truncated = true
+            break
+        }
+        emit_row(mut writer, statement)?
+    }
+    writer.out.push_str("],\"truncated\":${writer.is_truncated}")
+}
+
+fn is_full(writer: ResultWriter) -> bool {
+    writer.count >= writer.limit || writer.out.len() >= MAX_RESULT_BYTES
+}
+
+fn emit_columns(mut writer: ResultWriter, statement: bsqlite.Statement)
+    fails { bsqlite.Error } {
+    writer.out.push_str("\"columns\":[")
+    for index in 0..statement.column_count() {
+        if index > 0 { writer.out.push_byte(',') }
+        push_text(mut writer.out, statement.column_name(index)?)
+    }
+    writer.out.push_byte(']')
+}
+
+fn emit_row(mut writer: ResultWriter, statement: bsqlite.Statement)
+    fails { bsqlite.Error } {
+    if writer.count > 0 { writer.out.push_byte(',') }
+    writer.out.push_byte('[')
+    for index in 0..statement.column_count() {
+        if index > 0 { writer.out.push_byte(',') }
+        push_value(mut writer.out, statement.column(index)?)
+    }
+    writer.out.push_byte(']')
+    writer.count += 1
+}

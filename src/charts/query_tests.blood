@@ -1,0 +1,48 @@
+namespace studio
+
+fn chart_sql(spec: str) -> str fails { Failure } {
+    let request: Vec<u8> = []
+    request.push_str("{}")
+    let input = ChartInput {
+        spec: spec.clone(),
+        dataset: r#"{"database":"a.db","table":"orders","metrics":[{"label":"Total","expression":"SUM(amount)"}]}"#,
+        request: move request
+    }
+    let clauses = Clauses { conditions: [], params: [] }
+    build_chart_sql(input, mut clauses)?
+}
+
+test "a grouped chart orders by its first metric" {
+    let sql = chart_sql(r#"{"dimensions":["city"],"metrics":[{"agg":"sum","column":"amount"}],"limit":5}"#)?
+    assert sql == "SELECT `city` AS `city`, SUM(`amount`) AS `sum(amount)` FROM `orders` AS `dataset` GROUP BY 1 ORDER BY 2 DESC LIMIT 6"
+}
+
+test "a time chart buckets and orders by time" {
+    let sql = chart_sql(r#"{"time":{"column":"made","grain":"month"},"metrics":[{"saved":"Total"}]}"#)?
+    assert sql.starts_with("SELECT strftime('%Y-%m', `made`) AS `made`, (SUM(amount)")
+    assert sql.contains("GROUP BY 1 ORDER BY 1 LIMIT 1001")
+}
+
+test "filter values are bound and never written into the statement" {
+    let filters = parse_stored(r#"{"filters":[{"column":"city","op":"eq","value":"x' OR 1=1"},{"column":"n","op":"in","value":[1,2]}]}"#)?
+    let clauses = Clauses { conditions: [], params: [] }
+    add_filters(mut clauses, filters.root())?
+    assert clauses.params.len() == 3
+    assert clauses.conditions[0] == "`city` = ?"
+    assert clauses.conditions[1] == "`n` IN (?, ?)"
+}
+
+test "a backtick in a column name cannot close the identifier" {
+    assert quote_identifier("a`b") == "`a``b`"
+}
+
+test "a custom dataset is wrapped and calculated columns are added" {
+    let dataset = parse_stored(r#"{"sql":"SELECT 1 AS a;","columns":[{"name":"b","expression":"a + 1"}]}"#)?
+    let source = build_source(dataset.root())?
+    assert source == "(SELECT *, (a + 1\n) AS `b` FROM (\nSELECT 1 AS a\n) AS `base`) AS `dataset`"
+}
+
+test "an unknown aggregate is refused" {
+    let refused = try chart_sql(r#"{"metrics":[{"agg":"drop","column":"a"}]}"#)
+    assert refused.is_err()
+}

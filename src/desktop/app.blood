@@ -1,0 +1,44 @@
+namespace studio
+
+const WINDOW_WIDTH: f32 = 1200.0
+const WINDOW_HEIGHT: f32 = 760.0
+
+pub fn run_desktop() -> u8
+    needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, ui.WindowHost } {
+    try {
+        let settings = read_settings(keep_app_arguments(std.os.args()))?
+        prepare_store(settings)?
+        open_window(settings)
+    } catch {
+        StartupError { message } => {
+            std.sys.Stdio.eprintln(message)
+            EXIT_USAGE
+        }
+        Failure { code, message, .. } => {
+            std.sys.Stdio.eprintln("$code: $message")
+            EXIT_FAILURE
+        }
+    }
+}
+
+fn open_window(settings: Settings) -> u8 needs { std.sys.Fs, std.sys.Clock, ui.WindowHost } {
+    let state = new_desk_state(settings.clone())
+    load_databases(mut state)
+    ui.app.run("Blood Studio", WINDOW_WIDTH, WINDOW_HEIGHT, move state, draw_desk,
+        |mut current, move msg, mut _cmds| update_desk(mut current, move msg))
+}
+
+fn is_render_flag(argument: str) -> bool {
+    argument == "--headless-render" || argument == "--frames"
+}
+
+fn keep_app_arguments(arguments: Vec<str>) -> Vec<str> {
+    let kept: Vec<str> = []
+    let is_render_value = false
+    for argument in arguments {
+        let is_skipped = is_render_value || is_render_flag(argument)
+        is_render_value = !is_render_value && is_render_flag(argument)
+        if !is_skipped { kept.push(argument.clone()) }
+    }
+    kept
+}

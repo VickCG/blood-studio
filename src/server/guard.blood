@@ -1,0 +1,41 @@
+namespace studio
+
+fn is_local_host(host: str, port: u16) -> bool {
+    host == "127.0.0.1:$port" || host == "localhost:$port" || host == "[::1]:$port"
+}
+
+fn check_host(req: http.Request, settings: Settings) fails { Failure } {
+    if settings.is_exposed { return }
+    if is_local_host(req.header("host") ?? "", settings.port) { return }
+    fail Failure { status: 403, code: "E_HOST", message: "open Studio with 127.0.0.1 or localhost" }
+}
+
+fn check_origin(req: http.Request) fails { Failure } {
+    let origin = req.header("origin") ?? ""
+    if origin == "" { return }
+    let host = req.header("host") ?? ""
+    if origin == "http://$host" { return }
+    fail Failure { status: 403, code: "E_ORIGIN", message: "cross-origin requests are refused" }
+}
+
+fn check_content_type(req: http.Request) fails { Failure } {
+    if req.method() == .Get || req.method() == .Delete { return }
+    let kind = req.header("content-type") ?? ""
+    if kind.starts_with("application/json") || kind.starts_with("text/csv") { return }
+    fail Failure { status: 415, code: "E_CONTENT_TYPE", message: "send JSON or CSV" }
+}
+
+fn matches_token(given: str, expected: str) -> bool {
+    expected != "" && std.crypto.ct_eq(given, expected)
+}
+
+fn authenticate(req: http.Request, settings: Settings) -> Role fails { Failure } {
+    check_host(req, settings)?
+    check_origin(req)?
+    check_content_type(req)?
+    if settings.admin_token == "" { return .Admin }
+    let token = req.bearer() ?? ""
+    if matches_token(token, settings.admin_token) { return .Admin }
+    if matches_token(token, settings.viewer_token) { return .Viewer }
+    fail Failure { status: 401, code: "E_AUTH", message: "a valid access token is required" }
+}

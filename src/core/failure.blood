@@ -1,0 +1,35 @@
+namespace studio
+
+pub struct Failure {
+    pub status: u16
+    pub code: str
+    pub message: str
+}
+
+pub fn reject_input(message: str) -> Failure {
+    Failure { status: 400, code: "E_INPUT", message: message.clone() }
+}
+
+pub fn reject_missing(message: str) -> Failure {
+    Failure { status: 404, code: "E_NOT_FOUND", message: message.clone() }
+}
+
+pub fn reject_storage() -> Failure {
+    Failure { status: 500, code: "E_STORAGE", message: "a file could not be read or written" }
+}
+
+pub fn describe_database_error(error: bsqlite.Error) -> Failure {
+    match error {
+        .Sql { at } => Failure { status: 400, code: "E_SQL", message: "invalid or unsupported SQL near byte $at" }
+        .Usage => Failure { status: 400, code: "E_SQL", message: "expected one statement with matching parameters" }
+        .Transaction => Failure { status: 403, code: "E_READ_ONLY", message: "only read queries are allowed" }
+        .Busy => Failure { status: 409, code: "E_BUSY", message: "the database is locked, retry" }
+        .ResourceLimit => Failure { status: 413, code: "E_LIMIT", message: "the query exceeds an engine limit" }
+        .Unsupported => Failure { status: 400, code: "E_UNSUPPORTED", message: "unsupported database feature" }
+        .NotFound => Failure { status: 400, code: "E_SQL", message: "unknown table, column or function" }
+        .Ambiguous => Failure { status: 400, code: "E_SQL", message: "ambiguous column name" }
+        .Mismatch => Failure { status: 400, code: "E_SQL", message: "a value has the wrong type" }
+        .IntegerOverflow => Failure { status: 400, code: "E_SQL", message: "integer overflow" }
+        _ => Failure { status: 500, code: "E_DATABASE", message: "the database could not be read or written" }
+    }
+}

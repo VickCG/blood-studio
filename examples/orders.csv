@@ -1,0 +1,16 @@
+id,created,city,product,quantity,amount,store_code
+1,2026-07-03,Hanoi,Coffee,3,135000,001
+2,2026-07-11,Da Nang,Tea,1,30000,002
+3,2026-07-24,Ho Chi Minh City,Coffee,5,225000,003
+4,2026-08-02,Hanoi,Cake,2,90000,001
+5,2026-08-15,Ho Chi Minh City,Tea,4,120000,003
+6,2026-08-29,Da Nang,Coffee,2,90000,002
+7,2026-09-05,Hanoi,Coffee,6,270000,001
+8,2026-09-18,Ho Chi Minh City,Cake,3,135000,003
+9,2026-09-30,Da Nang,Cake,1,45000,002
+10,2026-10-07,Hanoi,Tea,2,60000,001
+11,2026-10-21,Ho Chi Minh City,Coffee,7,315000,003
+12,2026-11-04,Da Nang,Coffee,3,135000,002
+13,2026-11-19,Hanoi,Cake,4,180000,001
+14,2026-12-02,Ho Chi Minh City,Tea,5,150000,003
+15,2026-12-20,Hanoi,Coffee,4,180000,001

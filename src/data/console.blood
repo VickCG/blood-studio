@@ -1,0 +1,32 @@
+namespace studio
+
+pub struct QueryRequest {
+    pub database: str
+    pub sql: str
+    pub limit: u64
+}
+
+fn read_query_request(body: [u8]) -> QueryRequest fails { Failure } {
+    let document = parse_document(body)?
+    let root = document.root()
+    let limit = read_number(root, "limit")
+    QueryRequest {
+        database: require_text(root, "database")?,
+        sql: require_text(root, "sql")?,
+        limit: if limit == 0 { DEFAULT_CHART_ROWS } else { std.num.min(limit, MAX_RESULT_ROWS) }
+    }
+}
+
+fn run_console(settings: Settings, body: [u8])
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let request = read_query_request(body)?
+    let selection = Selection {
+        path: database_path(settings, request.database)?,
+        sql: request.sql.clone(),
+        params: [],
+        limit: request.limit
+    }
+    let reply = reply_selection(selection)?
+    record_history(settings, request)?
+    reply
+}

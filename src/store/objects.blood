@@ -1,0 +1,109 @@
+namespace studio
+
+const SELECT_KIND: str = "SELECT id, name, updated, body FROM objects WHERE kind = ?1 ORDER BY name, id"
+const SELECT_ONE: str = "SELECT id, name, updated, body FROM objects WHERE kind = ?1 AND id = ?2"
+const INSERT_ONE: str = "INSERT INTO objects(kind, name, body, updated) VALUES(?1, ?2, ?3, ?4) RETURNING id"
+const UPDATE_ONE: str = "UPDATE objects SET name = ?2, body = ?3, updated = ?4 WHERE kind = ?1 AND id = ?5 RETURNING id"
+const DELETE_ONE: str = "DELETE FROM objects WHERE kind = ?1 AND id = ?2 RETURNING id"
+
+pub struct ObjectKey {
+    pub kind: str
+    pub id: u64
+}
+
+pub struct ObjectDraft {
+    pub kind: str
+    pub name: str
+    pub body: str
+}
+
+fn is_object_kind(kind: str) -> bool {
+    kind == "dataset" || kind == "chart" || kind == "dashboard" || kind == "query" || kind == "alert"
+}
+
+fn key_params(key: ObjectKey) -> Vec<bsqlite.OwnedVal> {
+    [bsqlite.OwnedVal.text(key.kind), bsqlite.OwnedVal.Int(key.id.to_i64())]
+}
+
+fn draft_params(draft: ObjectDraft) -> Vec<bsqlite.OwnedVal> needs { std.sys.Clock } {
+    [
+        bsqlite.OwnedVal.text(draft.kind),
+        bsqlite.OwnedVal.text(draft.name),
+        bsqlite.OwnedVal.text(draft.body),
+        bsqlite.OwnedVal.Int(now_seconds())
+    ]
+}
+
+fn emit_record(mut out: std.bytes.Bytes, row: bsqlite.OutRow) {
+    out.push_str("{\"id\":")
+    push_value(mut out, row.vals[0])
+    out.push_str(",\"name\":")
+    push_value(mut out, row.vals[1])
+    out.push_str(",\"updated\":")
+    push_value(mut out, row.vals[2])
+    out.push_str(",\"body\":")
+    out.push_str(row.vals[3].as_str() ?? "null")
+    out.push_byte('}')
+}
+
+fn list_objects(settings: Settings, kind: str)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    let request = StoreRequest { sql: SELECT_KIND, params: [bsqlite.OwnedVal.text(kind)] }
+    let found = query_store(settings, request)?
+    let out = std.bytes.Bytes.new()
+    out.push_byte('[')
+    for index in 0..found.rows.len() {
+        if index > 0 { out.push_byte(',') }
+        emit_record(mut out, found.rows[index])
+    }
+    out.push_byte(']')
+    finish_json(move out)?
+}
+
+fn load_object(settings: Settings, key: ObjectKey)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    let request = StoreRequest { sql: SELECT_ONE, params: key_params(key) }
+    let found = query_store(settings, request)?
+    if found.rows.len() == 0 { fail reject_missing("unknown ${key.kind}") }
+    let out = std.bytes.Bytes.new()
+    emit_record(mut out, found.rows[0])
+    finish_json(move out)?
+}
+
+fn load_body(settings: Settings, key: ObjectKey)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    let request = StoreRequest { sql: SELECT_ONE, params: key_params(key) }
+    let found = query_store(settings, request)?
+    if found.rows.len() == 0 { fail reject_missing("unknown ${key.kind}") }
+    found.rows[0].vals[3].as_str() ?? "{}"
+}
+
+fn create_object(settings: Settings, draft: ObjectDraft)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let request = StoreRequest { sql: INSERT_ONE, params: draft_params(draft) }
+    let made = change_store(settings, request)?
+    reply_with_id(made)?
+}
+
+fn update_object(settings: Settings, draft: ObjectDraft, id: u64)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let params = draft_params(draft)
+    params.push(bsqlite.OwnedVal.Int(id.to_i64()))
+    let changed = change_store(settings, StoreRequest { sql: UPDATE_ONE, params: params })?
+    reply_with_id(changed)?
+}
+
+fn delete_object(settings: Settings, key: ObjectKey)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    let request = StoreRequest { sql: DELETE_ONE, params: key_params(key) }
+    let removed = change_store(settings, request)?
+    reply_with_id(removed)?
+}
+
+fn reply_with_id(found: bsqlite.RowSet) -> str fails { Failure } {
+    if found.rows.len() == 0 { fail reject_missing("unknown object") }
+    if found.rows[0].vals[0].as_i64() is .Some(id) {
+        return "{\"id\":$id}"
+    }
+    fail reject_storage()
+}

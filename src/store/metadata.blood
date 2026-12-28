@@ -1,0 +1,64 @@
+namespace studio
+
+const CREATE_OBJECTS: str = "CREATE TABLE IF NOT EXISTS objects(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL)"
+const CREATE_HISTORY: str = "CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, database TEXT NOT NULL, sql TEXT NOT NULL, ran INTEGER NOT NULL)"
+
+pub struct StoreRequest {
+    pub sql: str
+    pub params: Vec<bsqlite.OwnedVal>
+}
+
+fn metadata_path(settings: Settings) -> str {
+    "${settings.data_dir}/.studio.db"
+}
+
+fn prepare_store(settings: Settings) needs { std.sys.Fs } fails { Failure } {
+    try {
+        create_tables(metadata_path(settings))?
+    } catch {
+        error => { fail describe_database_error(error) }
+    }
+}
+
+fn create_tables(path: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec(CREATE_OBJECTS)?
+    let _ = db.exec(CREATE_HISTORY)?
+}
+
+fn query_store(settings: Settings, request: StoreRequest)
+    -> bsqlite.RowSet needs { std.sys.Fs } fails { Failure } {
+    try {
+        read_rows(metadata_path(settings), request)?
+    } catch {
+        error => { fail describe_database_error(error) }
+    }
+}
+
+fn read_rows(path: str, request: StoreRequest)
+    -> bsqlite.RowSet needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open(path)?
+    defer bsqlite.Database.close(move db)
+    db.query_params(request.sql, request.params.view_of())?
+}
+
+fn change_store(settings: Settings, request: StoreRequest)
+    -> bsqlite.RowSet needs { std.sys.Fs } fails { Failure } {
+    try {
+        write_rows(metadata_path(settings), request)?
+    } catch {
+        error => { fail describe_database_error(error) }
+    }
+}
+
+fn write_rows(path: str, request: StoreRequest)
+    -> bsqlite.RowSet needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    db.returning_params(request.sql, request.params.view_of())?
+}
+
+fn now_seconds() -> i64 needs { std.sys.Clock } {
+    std.sys.Clock.wall().ns / NANOS_PER_SECOND
+}

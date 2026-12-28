@@ -1,0 +1,55 @@
+namespace studio
+
+fn update_desk(mut state: DeskState, move msg: DeskMsg)
+    needs { std.sys.Fs, std.sys.Clock } {
+    state.notice = ""
+    match move msg {
+        DeskMsg.Show(page) => show_page(mut state, page)
+        DeskMsg.PickDatabase(index) => pick_database(mut state, index)
+        DeskMsg.PickTable(index) => pick_table(mut state, index)
+        DeskMsg.EditSql(sql) => state.sql = move sql
+        DeskMsg.RunSql => run_sql(mut state)
+        DeskMsg.TurnPage(is_forward) => turn_page(mut state, is_forward)
+        DeskMsg.Refresh => refresh_page(mut state)
+    }
+}
+
+fn show_page(mut state: DeskState, page: DeskPage) needs { std.sys.Fs } {
+    state.page = page
+    state.first_row = 0
+    state.result = empty_table()
+    match page {
+        DeskPage.SqlLab => load_databases(mut state)
+        DeskPage.Runs => load_runs(mut state)
+    }
+}
+
+fn refresh_page(mut state: DeskState) needs { std.sys.Fs } {
+    let page = state.page
+    show_page(mut state, page)
+}
+
+fn pick_database(mut state: DeskState, index: u64)
+    needs { std.sys.Fs, std.sys.Clock } {
+    if index >= state.databases.len() { return }
+    state.database = state.databases[index].clone()
+    state.result = empty_table()
+    load_tables(mut state)
+}
+
+fn pick_table(mut state: DeskState, index: u64)
+    needs { std.sys.Fs, std.sys.Clock } {
+    if index >= state.tables.len() { return }
+    state.sql = "SELECT * FROM ${quote_identifier(state.tables[index])} LIMIT 100"
+    run_sql(mut state)
+}
+
+fn turn_page(mut state: DeskState, is_forward: bool) {
+    if !is_forward {
+        state.first_row = state.first_row - std.num.min(state.first_row, PAGE_ROWS)
+        return
+    }
+    if state.first_row + PAGE_ROWS < count_rows(state.result) {
+        state.first_row += PAGE_ROWS
+    }
+}

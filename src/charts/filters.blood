@@ -1,0 +1,88 @@
+namespace studio
+
+pub struct Clauses {
+    pub conditions: Vec<str>
+    pub params: Vec<bsqlite.OwnedVal>
+}
+
+fn read_scalar(node: std.json.DocNode) -> bsqlite.OwnedVal fails { Failure } {
+    if node.is_null() { return bsqlite.OwnedVal.Null }
+    if node.as_str() is .Some(text) { return bsqlite.OwnedVal.text(text) }
+    if node.as_bool() is .Some(flag) { return bsqlite.OwnedVal.bool(flag) }
+    if node.as_i64() is .Some(number) { return bsqlite.OwnedVal.Int(number) }
+    if node.as_f64() is .Some(number) { return bsqlite.OwnedVal.Real(number) }
+    fail reject_input("a filter value must be text, a number, a boolean or null")
+}
+
+fn comparison_symbol(op: str) -> str fails { Failure } {
+    if op == "eq" { return "=" }
+    if op == "ne" { return "<>" }
+    if op == "gt" { return ">" }
+    if op == "gte" { return ">=" }
+    if op == "lt" { return "<" }
+    if op == "lte" { return "<=" }
+    fail reject_input("unknown filter operator: $op")
+}
+
+fn add_filter(mut clauses: Clauses, filter: std.json.DocNode) fails { Failure } {
+    let column = quote_identifier(require_text(filter, "column")?)
+    let op = require_text(filter, "op")?
+    if op == "is_null" || op == "not_null" {
+        add_null_filter(mut clauses, column, op)
+        return
+    }
+    let .Some(value) = filter.get("value") else { fail reject_input("a filter needs a value") }
+    if op == "in" || op == "not_in" {
+        add_list_filter(mut clauses, column, value)?
+        negate_last(mut clauses, op == "not_in")
+        return
+    }
+    clauses.params.push(read_scalar(value)?)
+    clauses.conditions.push(match_condition(column, op)?)
+}
+
+fn match_condition(column: str, op: str) -> str fails { Failure } {
+    let text = "lower(CAST($column AS TEXT))"
+    if op == "contains" { return "instr($text, lower(?)) > 0" }
+    if op == "starts_with" { return "instr($text, lower(?)) = 1" }
+    let symbol = comparison_symbol(op)?
+    "$column $symbol ?"
+}
+
+fn add_null_filter(mut clauses: Clauses, column: str, op: str) {
+    if op == "is_null" {
+        clauses.conditions.push("$column IS NULL")
+        return
+    }
+    clauses.conditions.push("$column IS NOT NULL")
+}
+
+fn add_list_filter(mut clauses: Clauses, column: str, values: std.json.DocNode)
+    fails { Failure } {
+    if !values.is_array() || values.len() == 0 { fail reject_input("expected a list of values") }
+    if values.len() > MAX_LIST_ITEMS { fail reject_input("too many filter values") }
+    let marks: Vec<str> = []
+    for index in 0..values.len() {
+        if values.at(index) is .Some(value) {
+            clauses.params.push(read_scalar(value)?)
+            marks.push("?")
+        }
+    }
+    let placeholders = std.text.join(marks, ", ")
+    clauses.conditions.push("$column IN ($placeholders)")
+}
+
+fn negate_last(mut clauses: Clauses, is_negated: bool) {
+    if !is_negated { return }
+    let last = clauses.conditions.len() - 1
+    let condition = clauses.conditions[last].clone()
+    clauses.conditions[last] = "NOT ($condition)"
+}
+
+fn add_filters(mut clauses: Clauses, node: std.json.DocNode) fails { Failure } {
+    for index in 0..count_items(node, "filters")? {
+        if node.get("filters") is .Some(items) && items.at(index) is .Some(filter) {
+            add_filter(mut clauses, filter)?
+        }
+    }
+}

@@ -1,0 +1,67 @@
+namespace studio
+
+const PAGE_ROWS: u64 = 50
+const SHOWN_COLUMNS: u64 = 8
+const SHOWN_DATABASES: u64 = 32
+
+@derive(Copy, Eq)
+pub enum DeskPage {
+    SqlLab
+    Runs
+}
+
+pub enum DeskMsg {
+    Show(DeskPage)
+    PickDatabase(u64)
+    PickTable(u64)
+    EditSql(str)
+    RunSql
+    TurnPage(bool)
+    Refresh
+}
+
+pub struct ResultCell {
+    pub text: str
+    pub is_null: bool
+}
+
+pub struct ResultTable {
+    pub columns: Vec<str>
+    pub cells: Vec<ResultCell>
+    pub is_truncated: bool
+}
+
+pub struct DeskState {
+    pub settings: Settings
+    pub page: DeskPage
+    pub databases: Vec<str>
+    pub database: str
+    pub tables: Vec<str>
+    pub sql: str
+    pub result: ResultTable
+    pub first_row: u64
+    pub notice: str
+}
+
+fn empty_table() -> ResultTable {
+    ResultTable { columns: [], cells: [], is_truncated: false }
+}
+
+fn new_desk_state(move settings: Settings) -> DeskState {
+    DeskState {
+        settings: move settings,
+        page: .SqlLab,
+        databases: [],
+        database: "",
+        tables: [],
+        sql: "",
+        result: empty_table(),
+        first_row: 0,
+        notice: ""
+    }
+}
+
+fn count_rows(table: ResultTable) -> u64 {
+    if table.columns.len() == 0 { return 0 }
+    table.cells.len() / table.columns.len()
+}

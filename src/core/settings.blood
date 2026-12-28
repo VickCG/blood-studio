@@ -1,0 +1,32 @@
+namespace studio
+
+pub struct Settings {
+    pub data_dir: str
+    pub runs_dir: str
+    pub web_dir: str
+    pub port: u16
+    pub is_exposed: bool
+    pub admin_token: str
+    pub viewer_token: str
+}
+
+@derive(Copy, Eq)
+pub enum Role {
+    Admin
+    Viewer
+}
+
+pub struct Call {
+    pub role: Role
+    pub route: u32
+    pub kind: str
+    pub id: str
+    pub database: str
+    pub table: str
+    pub body: Vec<u8>
+}
+
+fn require_admin(role: Role) fails { Failure } {
+    if role == .Admin { return }
+    fail Failure { status: 403, code: "E_FORBIDDEN", message: "this action needs the admin role" }
+}

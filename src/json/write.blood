@@ -1,0 +1,34 @@
+namespace studio
+
+const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991
+
+fn push_quoted(mut out: std.bytes.Bytes, text: str) {
+    std.json.push_str(mut out, text)
+}
+
+fn push_integer(mut out: std.bytes.Bytes, number: i64) {
+    let is_safe = number <= MAX_SAFE_INTEGER && number >= -MAX_SAFE_INTEGER
+    if is_safe {
+        out.push_i64(number)
+        return
+    }
+    push_quoted(mut out, "$number")
+}
+
+fn push_text(mut out: std.bytes.Bytes, content: [u8]) {
+    if content.is_valid_utf8() {
+        std.json.push_str_bytes(mut out, content)
+        return
+    }
+    push_quoted(mut out, "<invalid utf-8>")
+}
+
+fn push_value(mut out: std.bytes.Bytes, value: bsqlite.OwnedVal) {
+    match value {
+        .Null => out.push_str("null")
+        .Int(number) => push_integer(mut out, number)
+        .Real(number) => out.push_str(std.json.encode(number))
+        .Text(content) => push_text(mut out, content.view_of())
+        .Blob(content) => push_quoted(mut out, "<blob ${content.len()} bytes>")
+    }
+}

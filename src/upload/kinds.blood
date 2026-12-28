@@ -1,0 +1,70 @@
+namespace studio
+
+const MAX_EXACT_DIGITS: u64 = 15
+
+@derive(Copy, Eq)
+pub enum ColumnKind {
+    Empty
+    Integer
+    LongInteger
+    Real
+    Text
+}
+
+fn is_digits(text: str) -> bool {
+    if text == "" { return false }
+    for symbol in text.chars() {
+        if symbol < '0' || symbol > '9' { return false }
+    }
+    true
+}
+
+fn is_whole(text: str) -> bool {
+    let digits: str = if text.starts_with("-") { text[1..].clone() } else { text.clone() }
+    if digits.len() > 1 && digits.starts_with("0") { return false }
+    is_digits(digits)
+}
+
+fn is_decimal(text: str) -> bool {
+    let parts: Option<std.text.Pair> = try std.text.split_once(text, ".")
+    if parts is .Some(pair) {
+        let is_short = pair.before.len() + pair.after.len() <= MAX_EXACT_DIGITS
+        return is_short && is_whole(pair.before) && is_digits(pair.after)
+    }
+    false
+}
+
+fn classify_whole(text: str) -> ColumnKind {
+    try {
+        let _ = std.num.parse_i64(text)?
+        if text.len() > MAX_EXACT_DIGITS { .LongInteger } else { .Integer }
+    } catch {
+        std.Malformed { .. } => .Text
+        std.Overflow { .. } => .Text
+    }
+}
+
+fn classify(text: str) -> ColumnKind {
+    if text == "" { return .Empty }
+    if is_whole(text) { return classify_whole(text) }
+    if is_decimal(text) { return .Real }
+    .Text
+}
+
+fn merge_kinds(current: ColumnKind, next: ColumnKind) -> ColumnKind {
+    if current == next || next == .Empty { return current }
+    if current == .Empty { return next }
+    if current == .Text || next == .Text { return .Text }
+    if current == .Real && next == .Integer { return .Real }
+    if current == .Integer && next == .Real { return .Real }
+    if current != .Real && next != .Real { return .LongInteger }
+    .Text
+}
+
+fn declared_type(kind: ColumnKind) -> str {
+    match kind {
+        .Integer | .LongInteger => "INTEGER"
+        .Real => "REAL"
+        .Empty | .Text => "TEXT"
+    }
+}

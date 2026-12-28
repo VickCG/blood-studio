@@ -1,0 +1,55 @@
+namespace studio
+
+fn read_state(path: str) -> Option<str> needs { std.sys.Fs } {
+    if !is_file(path) { return .None }
+    try {
+        if std.sys.Fs.stat(path)?.len > MAX_STATE_BYTES { return .None }
+        let text = std.sys.Fs.read_text(path)?
+        let _ = std.json.Doc.parse(text)?
+        .Some(move text)
+    } catch {
+        std.sys.IoError { .. } => .None
+        std.Malformed { .. } => .None
+        std.json.Bad { .. } => .None
+    }
+}
+
+fn append_run(mut out: std.bytes.Bytes, directory: str, name: str)
+    needs { std.sys.Fs } {
+    let pipeline = read_state("$directory/$name/manifest.json")
+    if pipeline is .Some(state) {
+        push_run(mut out, name, RunState { kind: "pipeline", state: state.clone() })
+        return
+    }
+    let exported = read_state("$directory/$name/watermark.json")
+    if exported is .Some(state) {
+        push_run(mut out, name, RunState { kind: "export", state: state.clone() })
+    }
+}
+
+pub struct RunState {
+    pub kind: str
+    pub state: str
+}
+
+fn push_run(mut out: std.bytes.Bytes, name: str, run: RunState) {
+    if out.len() > 1 { out.push_byte(',') }
+    out.push_str("{\"name\":")
+    push_quoted(mut out, name)
+    out.push_str(",\"kind\":")
+    push_quoted(mut out, run.kind)
+    out.push_str(",\"state\":")
+    out.push_str(run.state)
+    out.push_byte('}')
+}
+
+fn list_runs(settings: Settings) -> str needs { std.sys.Fs } fails { Failure } {
+    if settings.runs_dir == "" { return "[]" }
+    let out = std.bytes.Bytes.new()
+    out.push_byte('[')
+    for entry in list_entries(settings.runs_dir)? {
+        if entry.kind is .Dir { append_run(mut out, settings.runs_dir, entry.name) }
+    }
+    out.push_byte(']')
+    finish_json(move out)?
+}

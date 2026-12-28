@@ -1,0 +1,84 @@
+namespace studio
+
+fn node_text(node: std.json.DocNode) -> str fails { Failure } {
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(node.raw_bytes())
+    finish_json(move out)?
+}
+
+fn resolve_spec(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    let request = parse_document(call.body.view_of())?
+    let chart = read_number(request.root(), "chart")
+    if chart != 0 {
+        return load_body(settings, ObjectKey { kind: "chart", id: chart })?
+    }
+    require_admin(call.role)?
+    let .Some(spec) = request.root().get("spec") else { fail reject_input("expected chart or spec") }
+    node_text(spec)?
+}
+
+fn read_dataset_key(spec: str) -> ObjectKey fails { Failure } {
+    let parsed = parse_stored(spec)?
+    ObjectKey { kind: "dataset", id: require_number(parsed.root(), "dataset")? }
+}
+
+fn load_chart_input(settings: Settings, call: Call)
+    -> ChartInput needs { std.sys.Fs } fails { Failure } {
+    let spec = resolve_spec(settings, call)?
+    let dataset = load_body(settings, read_dataset_key(spec)?)?
+    ChartInput { spec: move spec, dataset: move dataset, request: call.body.clone() }
+}
+
+fn dataset_path(settings: Settings, dataset: str)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    let parsed = parse_stored(dataset)?
+    database_path(settings, require_text(parsed.root(), "database")?)?
+}
+
+fn chart_data(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let input = load_chart_input(settings, call)?
+    let clauses = Clauses { conditions: [], params: [] }
+    let sql = build_chart_sql(input, mut clauses)?
+    let selection = Selection {
+        path: dataset_path(settings, input.dataset)?,
+        sql: sql.clone(),
+        params: clauses.params.clone(),
+        limit: read_row_limit(input.spec)?
+    }
+    reply_selection(selection)?
+}
+
+fn reply_selection(selection: Selection)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"sql\":")
+    push_quoted(mut out, selection.sql)
+    out.push_byte(',')
+    write_selection(mut out, selection)?
+    out.push_byte('}')
+    finish_json(move out)?
+}
+
+fn dataset_query(dataset: str, column: str) -> str fails { Failure } {
+    let parsed = parse_stored(dataset)?
+    let source = build_source(parsed.root())?
+    if column == "" { return "SELECT * FROM $source LIMIT 0" }
+    let name = quote_identifier(column)
+    "SELECT DISTINCT $name FROM $source WHERE $name IS NOT NULL ORDER BY 1 LIMIT 1001"
+}
+
+fn dataset_data(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let request = parse_document(call.body.view_of())?
+    let key = ObjectKey { kind: "dataset", id: require_number(request.root(), "dataset")? }
+    let dataset = load_body(settings, key)?
+    let selection = Selection {
+        path: dataset_path(settings, dataset)?,
+        sql: dataset_query(dataset, read_text(request.root(), "column"))?,
+        params: [],
+        limit: DEFAULT_CHART_ROWS
+    }
+    reply_selection(selection)?
+}

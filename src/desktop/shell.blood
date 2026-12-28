@@ -1,0 +1,38 @@
+namespace studio
+
+fn draw_desk(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let theme = ui.Theme.dark()
+    let page_style = v.style(ui.Style { bg: .Some(theme.bg) })
+    v.row("root", ui.Box { h: .Fill, style: page_style }) { mut v =>
+        draw_navigation(state, mut v)
+        draw_page(state, mut v)
+    }
+}
+
+fn draw_navigation(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let theme = ui.Theme.dark()
+    let side = v.style(ui.Style { bg: .Some(theme.surface), pad: ui.Insets.all(12.0) })
+    let title = v.style(ui.Style { font: ui.Font.sized(18.0, ui.FACE_SEMIBOLD) })
+    v.col("nav", ui.Box { w: .Fixed { pt: 180.0 }, h: .Fill, gap: 8.0, style: side }) { mut v =>
+        v.text("title", "Blood Studio", title)
+        ui.kit.button(mut v, "sqllab", "SQL Lab", nav_style(state, .SqlLab), .Dark, .Show(.SqlLab))
+        ui.kit.button(mut v, "runs", "ETL runs", nav_style(state, .Runs), .Dark, .Show(.Runs))
+    }
+}
+
+fn nav_style(state: DeskState, page: DeskPage) -> ui.kit.ButtonStyle {
+    let kind: ui.kit.ButtonKind = if state.page == page { .Primary } else { .Ghost }
+    ui.kit.ButtonStyle { kind: kind, fill: true }
+}
+
+fn draw_page(state: DeskState, mut v: ui.View<DeskMsg>) {
+    let page_box = v.style(ui.Style { pad: ui.Insets.all(16.0) })
+    let muted = v.style(ui.Style { color: .Some(ui.Theme.dark().muted) })
+    v.col("page", ui.Box { h: .Fill, gap: 12.0, style: page_box }) { mut v =>
+        match state.page {
+            DeskPage.SqlLab => draw_sql_lab(state, mut v)
+            DeskPage.Runs => draw_result(state, mut v)
+        }
+        v.text("notice", state.notice, muted)
+    }
+}

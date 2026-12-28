@@ -1,0 +1,41 @@
+namespace studio
+
+fn database_path(settings: Settings, name: str)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    if !is_database_name(name) { fail reject_input("invalid database name") }
+    let path = "${settings.data_dir}/$name"
+    if !is_file(path) { fail reject_missing("unknown database") }
+    path
+}
+
+fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.stat(path)?.kind is .File
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+fn list_entries(path: str)
+    -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fails { Failure } {
+    try {
+        std.sys.Fs.list(path)?
+    } catch {
+        std.sys.IoError { .. } => { fail reject_storage() }
+    }
+}
+
+fn list_database_names(settings: Settings)
+    -> Vec<str> needs { std.sys.Fs } fails { Failure } {
+    let names: Vec<str> = []
+    for entry in list_entries(settings.data_dir)? {
+        if is_database_name(entry.name) { names.push(entry.name.clone()) }
+    }
+    names.sort()
+    names
+}
+
+fn list_databases(settings: Settings)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    std.json.encode(list_database_names(settings)?)
+}

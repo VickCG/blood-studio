@@ -1,0 +1,55 @@
+namespace studio
+
+fn load_databases(mut state: DeskState) needs { std.sys.Fs } {
+    try {
+        state.databases = list_database_names(state.settings)?
+    } catch {
+        Failure { message, .. } => { state.notice = message }
+    }
+}
+
+fn load_tables(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } {
+    state.tables = []
+    try {
+        let path = database_path(state.settings, state.database)?
+        let listing = read_result(describe_tables(path)?)?
+        collect_names(mut state, listing)
+    } catch {
+        Failure { message, .. } => { state.notice = message }
+    }
+}
+
+fn collect_names(mut state: DeskState, listing: ResultTable) {
+    let width = listing.columns.len()
+    for index in 0..count_rows(listing) {
+        state.tables.push(listing.cells[index * width].text.clone())
+    }
+}
+
+fn run_sql(mut state: DeskState) needs { std.sys.Fs, std.sys.Clock } {
+    state.first_row = 0
+    state.result = empty_table()
+    try {
+        let body = encode_query(state)
+        let reply = run_console(state.settings, body.view_of())?
+        state.result = read_result(reply)?
+        state.notice = describe_outcome(state.result)
+    } catch {
+        Failure { code, message, .. } => { state.notice = "$code: $message" }
+    }
+}
+
+fn encode_query(state: DeskState) -> std.bytes.Bytes {
+    let body = std.bytes.Bytes.new()
+    body.push_str("{\"database\":")
+    push_quoted(mut body, state.database)
+    body.push_str(",\"sql\":")
+    push_quoted(mut body, state.sql)
+    body.push_byte('}')
+    body
+}
+
+fn describe_outcome(table: ResultTable) -> str {
+    let suffix = if table.is_truncated { " (truncated at the row limit)" } else { "" }
+    "${count_rows(table)} rows$suffix"
+}

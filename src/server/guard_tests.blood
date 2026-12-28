@@ -1,0 +1,23 @@
+namespace studio
+
+test "only loopback host names are local" {
+    assert is_local_host("127.0.0.1:8787", 8787)
+    assert is_local_host("localhost:8787", 8787)
+    assert !is_local_host("evil.example:8787", 8787)
+    assert !is_local_host("127.0.0.1:1", 8787)
+}
+
+test "an unset token never matches" {
+    assert !matches_token("", "")
+    assert matches_token("secret", "secret")
+    assert !matches_token("secreT", "secret")
+}
+
+test "database names cannot leave the data folder" {
+    assert is_database_name("sales.db")
+    assert !is_database_name("../sales.db")
+    assert !is_database_name(".studio.db")
+    assert !is_database_name("notes.txt")
+    assert !is_table_name("sqlite_schema")
+    assert !is_table_name("1abc")
+}

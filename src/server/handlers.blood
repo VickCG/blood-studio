@@ -1,0 +1,81 @@
+namespace studio
+
+fn require_kind(kind: str) -> str fails { Failure } {
+    if !is_object_kind(kind) { fail reject_missing("unknown object kind") }
+    kind.clone()
+}
+
+fn require_readable(call: Call) -> str fails { Failure } {
+    let kind = require_kind(call.kind)?
+    if kind == "query" || kind == "alert" { require_admin(call.role)? }
+    kind
+}
+
+fn object_key(call: Call) -> ObjectKey fails { Failure } {
+    let kind = require_kind(call.kind)?
+    try {
+        ObjectKey { kind: kind, id: std.num.parse_u64(call.id)? }
+    } catch {
+        std.Malformed { .. } => { fail reject_missing("unknown object") }
+        std.Overflow { .. } => { fail reject_missing("unknown object") }
+    }
+}
+
+fn read_draft(call: Call) -> ObjectDraft fails { Failure } {
+    let kind = require_kind(call.kind)?
+    if call.body.len() > MAX_OBJECT_BYTES { fail reject_input("the object is too large") }
+    let document = parse_document(call.body.view_of())?
+    let name = require_text(document.root(), "name")?
+    if name.len() > MAX_NAME_BYTES { fail reject_input("the name is too long") }
+    let .Some(body) = document.root().get("body") else { fail reject_input("missing body object") }
+    if !body.is_object() { fail reject_input("body must be an object") }
+    ObjectDraft { kind: kind, name: name, body: node_text(body)? }
+}
+
+fn handle_read(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if call.route == ROUTE_ME { return describe_session(settings, call.role) }
+    if call.route == ROUTE_OBJECT_LIST { return list_objects(settings, require_readable(call)?)? }
+    if call.route == ROUTE_OBJECT_GET {
+        let _ = require_readable(call)?
+        return load_object(settings, object_key(call)?)?
+    }
+    if call.route == ROUTE_CHART_DATA { return chart_data(settings, call)? }
+    if call.route == ROUTE_DATASET_DATA { return dataset_data(settings, call)? }
+    if call.route == ROUTE_RUNS { return list_runs(settings)? }
+    fail reject_missing("unknown route")
+}
+
+fn describe_session(settings: Settings, role: Role) -> str {
+    let name = if role == .Admin { "admin" } else { "viewer" }
+    "{\"role\":\"$name\",\"runs\":${settings.runs_dir != ""}}"
+}
+
+fn handle_data(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if call.route == ROUTE_DATABASES { return list_databases(settings)? }
+    if call.route == ROUTE_TABLES { return describe_tables(database_path(settings, call.database)?)? }
+    if call.route == ROUTE_UPLOAD { return import_csv(settings, call)? }
+    if call.route == ROUTE_QUERY { return run_console(settings, call.body.view_of())? }
+    if call.route == ROUTE_TABLE_INFO { return table_info(settings, call.body.view_of())? }
+    if call.route == ROUTE_REJECTS { return list_rejects(settings, call.body.view_of())? }
+    handle_change(settings, call)?
+}
+
+fn handle_change(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if call.route == ROUTE_HISTORY { return list_history(settings)? }
+    if call.route == ROUTE_OBJECT_CREATE { return create_object(settings, read_draft(call)?)? }
+    if call.route == ROUTE_OBJECT_DELETE { return delete_object(settings, object_key(call)?)? }
+    if call.route == ROUTE_OBJECT_UPDATE {
+        return update_object(settings, read_draft(call)?, object_key(call)?.id)?
+    }
+    fail reject_missing("unknown route")
+}
+
+fn table_info(settings: Settings, body: [u8])
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let document = parse_document(body)?
+    let path = database_path(settings, require_text(document.root(), "database")?)?
+    describe_columns(path, require_text(document.root(), "table")?)?
+}

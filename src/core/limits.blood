@@ -1,0 +1,17 @@
+namespace studio
+
+pub const DEFAULT_PORT: u16 = 8787
+pub const MAX_BODY_BYTES: u64 = 8_388_608
+pub const MAX_SQL_BYTES: u64 = 65_536
+pub const MAX_RESULT_ROWS: u64 = 10_000
+pub const MAX_RESULT_BYTES: u64 = 4_194_304
+pub const DEFAULT_CHART_ROWS: u64 = 1_000
+pub const MAX_OBJECT_BYTES: u64 = 262_144
+pub const MAX_NAME_BYTES: u64 = 200
+pub const MAX_HISTORY_ROWS: u64 = 200
+pub const MAX_LIST_ITEMS: u64 = 64
+pub const MAX_CSV_COLUMNS: u64 = 256
+pub const MAX_STATE_BYTES: u64 = 65_536
+pub const MAX_REJECT_BYTES: u64 = 65_536
+pub const MAX_ASSET_BYTES: u64 = 1_048_576
+pub const NANOS_PER_SECOND: i64 = 1_000_000_000

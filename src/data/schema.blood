@@ -1,0 +1,31 @@
+namespace studio
+
+const LIST_TABLES: str = "SELECT name, type FROM sqlite_schema WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name"
+
+fn describe_tables(path: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let selection = Selection { path: path.clone(), sql: LIST_TABLES, params: [], limit: MAX_RESULT_ROWS }
+    let out = std.bytes.Bytes.new()
+    out.push_byte('{')
+    write_selection(mut out, selection)?
+    out.push_byte('}')
+    finish_json(move out)?
+}
+
+fn describe_columns(path: str, table: str)
+    -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let sql = "SELECT * FROM ${quote_identifier(table)} LIMIT 100"
+    let selection = Selection { path: path.clone(), sql: sql, params: [], limit: 100 }
+    let out = std.bytes.Bytes.new()
+    out.push_byte('{')
+    write_selection(mut out, selection)?
+    out.push_byte('}')
+    finish_json(move out)?
+}
+
+fn finish_json(move out: std.bytes.Bytes) -> str fails { Failure } {
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => { fail reject_storage() }
+    }
+}

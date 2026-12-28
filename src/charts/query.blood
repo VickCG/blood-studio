@@ -1,0 +1,77 @@
+namespace studio
+
+pub struct ChartInput {
+    pub spec: str
+    pub dataset: str
+    pub request: Vec<u8>
+}
+
+fn build_order(spec: std.json.DocNode, projection: Projection) -> str {
+    if spec.get("order") is .Some(order) && read_text(order, "by") != "" {
+        let by = quote_identifier(read_text(order, "by"))
+        let is_descending = order.get("descending") is .Some(flag) && flag.as_bool() == .Some(true)
+        let direction = if is_descending { "DESC" } else { "ASC" }
+        return " ORDER BY $by $direction"
+    }
+    if spec.get("time") is .Some(time) && read_text(time, "column") != "" { return " ORDER BY 1" }
+    let is_aggregated = projection.fields.len() > projection.groups
+    if is_aggregated && projection.groups > 0 { return " ORDER BY ${projection.groups + 1} DESC" }
+    ""
+}
+
+fn build_grouping(projection: Projection) -> str {
+    let is_aggregated = projection.fields.len() > projection.groups
+    if !is_aggregated || projection.groups == 0 { return "" }
+    let positions: Vec<str> = []
+    for index in 0..projection.groups {
+        positions.push("${index + 1}")
+    }
+    let joined = std.text.join(positions, ", ")
+    " GROUP BY $joined"
+}
+
+fn build_condition(clauses: Clauses) -> str {
+    if clauses.conditions.len() == 0 { return "" }
+    let wrapped: Vec<str> = []
+    for condition in clauses.conditions {
+        wrapped.push("($condition)")
+    }
+    let joined = std.text.join(wrapped, " AND ")
+    " WHERE $joined"
+}
+
+fn build_projection(spec: std.json.DocNode, dataset: str) -> Projection fails { Failure } {
+    let projection = Projection { fields: [], groups: 0, labels: [] }
+    add_time(mut projection, spec)?
+    add_dimensions(mut projection, spec)?
+    add_metrics(mut projection, spec, dataset)?
+    projection
+}
+
+fn chart_row_limit(spec: std.json.DocNode) -> u64 {
+    let limit = read_number(spec, "limit")
+    if limit == 0 { return DEFAULT_CHART_ROWS }
+    std.num.min(limit, MAX_RESULT_ROWS)
+}
+
+fn read_row_limit(spec: str) -> u64 fails { Failure } {
+    let parsed = parse_stored(spec)?
+    chart_row_limit(parsed.root())
+}
+
+fn build_chart_sql(input: ChartInput, mut clauses: Clauses) -> str fails { Failure } {
+    let dataset = parse_stored(input.dataset)?
+    let spec = parse_stored(input.spec)?
+    let request = parse_document(input.request.view_of())?
+    let source = build_source(dataset.root())?
+    add_filters(mut clauses, spec.root())?
+    add_filters(mut clauses, request.root())?
+
+    let projection = build_projection(spec.root(), input.dataset)?
+    let fields = if projection.fields.len() == 0 { "*" } else { std.text.join(projection.fields, ", ") }
+    let condition = build_condition(clauses)
+    let grouping = build_grouping(projection)
+    let order = build_order(spec.root(), projection)
+    let limit = chart_row_limit(spec.root()) + 1
+    "SELECT $fields FROM $source$condition$grouping$order LIMIT $limit"
+}

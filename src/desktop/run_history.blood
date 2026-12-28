@@ -1,0 +1,36 @@
+namespace studio
+
+fn load_runs(mut state: DeskState) needs { std.sys.Fs } {
+    if state.settings.runs_dir == "" {
+        state.notice = "Start with --runs <directory> to list ETL runs"
+        return
+    }
+    try {
+        let reply = list_runs(state.settings)?
+        let listing = parse_stored(reply)?
+        state.result = read_runs(listing.root())
+    } catch {
+        Failure { message, .. } => { state.notice = message }
+    }
+}
+
+fn read_runs(entries: std.json.DocNode) -> ResultTable {
+    let table = empty_table()
+    table.columns.push("run")
+    table.columns.push("kind")
+    table.columns.push("state")
+    for index in 0..entries.len() {
+        if entries.at(index) is .Some(entry) { push_run_cells(mut table, entry) }
+    }
+    table
+}
+
+fn push_run_cells(mut table: ResultTable, entry: std.json.DocNode) {
+    table.cells.push(ResultCell { text: read_text(entry, "name"), is_null: false })
+    table.cells.push(ResultCell { text: read_text(entry, "kind"), is_null: false })
+    if entry.get("state") is .Some(state) {
+        table.cells.push(ResultCell { text: state.encode(), is_null: false })
+        return
+    }
+    table.cells.push(ResultCell { text: "", is_null: true })
+}

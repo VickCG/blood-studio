@@ -1,0 +1,45 @@
+namespace studio
+
+fn is_letter(symbol: u32) -> bool {
+    (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z')
+}
+
+fn is_word_symbol(symbol: u32) -> bool {
+    is_letter(symbol) || (symbol >= '0' && symbol <= '9') || symbol == '_'
+}
+
+fn is_file_symbol(symbol: u32) -> bool {
+    is_word_symbol(symbol) || symbol == '-' || symbol == '.'
+}
+
+fn has_only_file_symbols(name: str) -> bool {
+    for symbol in name.chars() {
+        if !is_file_symbol(symbol) { return false }
+    }
+    true
+}
+
+fn has_only_word_symbols(name: str) -> bool {
+    for symbol in name.chars() {
+        if !is_word_symbol(symbol) { return false }
+    }
+    true
+}
+
+fn is_database_name(name: str) -> bool {
+    if name.len() > 64 || name.starts_with(".") { return false }
+    let has_suffix = name.ends_with(".db") || name.ends_with(".sqlite") || name.ends_with(".sqlite3")
+    has_suffix && has_only_file_symbols(name)
+}
+
+fn is_table_name(name: str) -> bool {
+    if name == "" || name.len() > 63 { return false }
+    if name.starts_with("sqlite_") { return false }
+    let first = name.byte(0).to_u32()
+    !(first >= '0' && first <= '9') && has_only_word_symbols(name)
+}
+
+fn quote_identifier(name: str) -> str {
+    let escaped = name.replace("`", "``")
+    "`$escaped`"
+}

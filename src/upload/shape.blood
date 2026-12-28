@@ -1,0 +1,66 @@
+namespace studio
+
+pub struct CsvShape {
+    pub names: Vec<str>
+    pub kinds: Vec<ColumnKind>
+    pub rows: u64
+}
+
+fn reject_csv(message: str) -> Failure {
+    Failure { status: 400, code: "E_CSV", message: message.clone() }
+}
+
+fn decode_field(field: [u8]) -> str fails { Failure } {
+    try {
+        std.text.from_utf8_slice(field)?
+    } catch {
+        std.Malformed => { fail reject_csv("the file is not valid UTF-8") }
+    }
+}
+
+fn next_row(mut cursor: csv.Cursor, data: [u8], mut record: csv.OwnedRecord)
+    -> bool fails { Failure } {
+    try {
+        cursor.next_record(data, csv.Options.rfc4180(), mut record)?.is_some()
+    } catch {
+        _ => { fail reject_csv("malformed CSV quoting") }
+    }
+}
+
+fn scan_shape(data: [u8]) -> CsvShape fails { Failure } {
+    let cursor = csv.Cursor.new(csv.bom_len(data), 1)
+    let record = csv.OwnedRecord.new()
+    if !next_row(mut cursor, data, mut record)? { fail reject_csv("the file is empty") }
+
+    let shape = read_header(record)?
+    while next_row(mut cursor, data, mut record)? {
+        observe_record(mut shape, record)?
+    }
+    shape
+}
+
+fn read_header(record: csv.OwnedRecord) -> CsvShape fails { Failure } {
+    if record.len() > MAX_CSV_COLUMNS { fail reject_csv("too many columns") }
+    let shape = CsvShape { names: [], kinds: [], rows: 0 }
+    let seen: Map<str, u64> = std.Map.new()
+    for index in 0..record.len() {
+        let name = decode_field(record.field(index))?
+        let folded = std.text.ascii_lower_str(name)
+        if name == "" || seen.contains_str(folded) { fail reject_csv("column names must be unique and not empty") }
+        seen.insert(move folded, index)
+        shape.names.push(move name)
+        shape.kinds.push(.Empty)
+    }
+    shape
+}
+
+fn observe_record(mut shape: CsvShape, record: csv.OwnedRecord) fails { Failure } {
+    shape.rows += 1
+    if record.len() != shape.names.len() {
+        fail reject_csv("data row ${shape.rows} has ${record.len()} fields, expected ${shape.names.len()}")
+    }
+    for index in 0..record.len() {
+        let kind = classify(decode_field(record.field(index))?)
+        shape.kinds[index] = merge_kinds(shape.kinds[index], kind)
+    }
+}

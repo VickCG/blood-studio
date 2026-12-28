@@ -1,0 +1,9 @@
+namespace studio
+
+test "a mistake in a query is reported as the caller's" {
+    assert describe_database_error(.NotFound).status == 400
+    assert describe_database_error(.Ambiguous).status == 400
+    assert describe_database_error(.Mismatch).status == 400
+    assert describe_database_error(.IntegerOverflow).status == 400
+    assert describe_database_error(.Corrupt).status == 500
+}

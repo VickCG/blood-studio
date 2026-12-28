@@ -1,0 +1,51 @@
+namespace studio
+
+fn parse_document(body: [u8]) -> std.json.Doc fails { Failure } {
+    try {
+        std.json.Doc.parse_bytes(body)?
+    } catch {
+        std.json.Bad => { fail reject_input("the request body is not valid JSON") }
+    }
+}
+
+fn parse_stored(text: str) -> std.json.Doc fails { Failure } {
+    try {
+        std.json.Doc.parse(text)?
+    } catch {
+        std.json.Bad => { fail reject_storage() }
+    }
+}
+
+fn read_text(node: std.json.DocNode, key: str) -> str {
+    if node.get(key) is .Some(child) && child.as_str() is .Some(text) {
+        return text
+    }
+    ""
+}
+
+fn require_text(node: std.json.DocNode, key: str) -> str fails { Failure } {
+    let text = read_text(node, key)
+    if text == "" { fail reject_input("missing text field: $key") }
+    text
+}
+
+fn read_number(node: std.json.DocNode, key: str) -> u64 {
+    if node.get(key) is .Some(child) && child.as_u64() is .Some(number) {
+        return number
+    }
+    0
+}
+
+fn require_number(node: std.json.DocNode, key: str) -> u64 fails { Failure } {
+    let number = read_number(node, key)
+    if number == 0 { fail reject_input("missing positive number: $key") }
+    number
+}
+
+fn count_items(node: std.json.DocNode, key: str) -> u64 fails { Failure } {
+    if node.get(key) is .Some(items) {
+        if items.len() > MAX_LIST_ITEMS { fail reject_input("too many entries in $key") }
+        return items.len()
+    }
+    0
+}

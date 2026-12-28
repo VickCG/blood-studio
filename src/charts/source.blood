@@ -1,0 +1,41 @@
+namespace studio
+
+fn trim_statement(sql: str) -> str {
+    let trimmed = sql.trim()
+    if trimmed.ends_with(";") {
+        let kept = trimmed.len() - 1
+        return trimmed[0..kept].trim()
+    }
+    trimmed
+}
+
+fn build_base(dataset: std.json.DocNode) -> str fails { Failure } {
+    let table = read_text(dataset, "table")
+    if table != "" { return quote_identifier(table) }
+    let sql = trim_statement(require_text(dataset, "sql")?)
+    "(\n$sql\n)"
+}
+
+fn build_calculated(dataset: std.json.DocNode) -> str fails { Failure } {
+    let columns = std.text.with_capacity(64)
+    for index in 0..count_items(dataset, "columns")? {
+        append_calculated(mut columns, dataset, index)?
+    }
+    columns
+}
+
+fn append_calculated(mut columns: str, dataset: std.json.DocNode, index: u64)
+    fails { Failure } {
+    if dataset.get("columns") is .Some(items) && items.at(index) is .Some(item) {
+        let name = quote_identifier(require_text(item, "name")?)
+        let expression = require_text(item, "expression")?
+        columns.push(", ($expression\n) AS $name")
+    }
+}
+
+fn build_source(dataset: std.json.DocNode) -> str fails { Failure } {
+    let base = build_base(dataset)?
+    let calculated = build_calculated(dataset)?
+    if calculated == "" { return "$base AS `dataset`" }
+    "(SELECT *$calculated FROM $base AS `base`) AS `dataset`"
+}

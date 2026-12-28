@@ -1,0 +1,111 @@
+namespace studio
+
+pub struct Projection {
+    pub fields: Vec<str>
+    pub groups: u64
+    pub labels: Vec<str>
+}
+
+fn time_expression(column: str, grain: str) -> str fails { Failure } {
+    if grain == "" { return column.clone() }
+    if grain == "year" { return "strftime('%Y', $column)" }
+    if grain == "month" { return "strftime('%Y-%m', $column)" }
+    if grain == "week" { return "strftime('%Y-W%W', $column)" }
+    if grain == "day" { return "date($column)" }
+    if grain == "hour" { return "strftime('%Y-%m-%d %H:00', $column)" }
+    if grain == "quarter" {
+        let month = "CAST(strftime('%m', $column) AS INTEGER)"
+        return "strftime('%Y', $column) || '-Q' || (($month + 2) / 3)"
+    }
+    fail reject_input("unknown time grain: $grain")
+}
+
+fn add_field(mut projection: Projection, expression: str, label: str) {
+    let alias = quote_identifier(label)
+    projection.fields.push("$expression AS $alias")
+    projection.labels.push(label.clone())
+}
+
+fn add_time(mut projection: Projection, spec: std.json.DocNode) fails { Failure } {
+    let .Some(time) = spec.get("time") else { return }
+    let name = read_text(time, "column")
+    if name == "" { return }
+    let expression = time_expression(quote_identifier(name), read_text(time, "grain"))?
+    add_field(mut projection, expression, name)
+    projection.groups += 1
+}
+
+fn add_dimensions(mut projection: Projection, spec: std.json.DocNode) fails { Failure } {
+    for index in 0..count_items(spec, "dimensions")? {
+        add_dimension(mut projection, spec, index)?
+    }
+}
+
+fn add_dimension(mut projection: Projection, spec: std.json.DocNode, index: u64)
+    fails { Failure } {
+    if spec.get("dimensions") is .Some(items) && items.at(index) is .Some(item) {
+        let .Some(name) = item.as_str() else { fail reject_input("a dimension must be a column name") }
+        add_field(mut projection, quote_identifier(name), name)
+        projection.groups += 1
+    }
+}
+
+fn aggregate_expression(metric: std.json.DocNode) -> str fails { Failure } {
+    let aggregate = require_text(metric, "agg")?
+    let column = read_text(metric, "column")
+    if aggregate == "count" && column == "" { return "COUNT(*)" }
+    if column == "" { fail reject_input("the metric $aggregate needs a column") }
+    let quoted = quote_identifier(column)
+    if aggregate == "count" { return "COUNT($quoted)" }
+    if aggregate == "count_distinct" { return "COUNT(DISTINCT $quoted)" }
+    if aggregate == "sum" { return "SUM($quoted)" }
+    if aggregate == "avg" { return "AVG($quoted)" }
+    if aggregate == "min" { return "MIN($quoted)" }
+    if aggregate == "max" { return "MAX($quoted)" }
+    fail reject_input("unknown aggregate: $aggregate")
+}
+
+fn saved_expression(dataset: std.json.DocNode, label: str) -> str fails { Failure } {
+    let .Some(metrics) = dataset.get("metrics") else { fail reject_input("unknown saved metric: $label") }
+    for index in 0..count_items(dataset, "metrics")? {
+        if metrics.at(index) is .Some(item) && read_text(item, "label") == label {
+            return require_text(item, "expression")?
+        }
+    }
+    fail reject_input("unknown saved metric: $label")
+}
+
+fn default_label(metric: std.json.DocNode) -> str {
+    let label = read_text(metric, "label")
+    if label != "" { return label }
+    let aggregate = read_text(metric, "agg")
+    let column = read_text(metric, "column")
+    if column == "" { return aggregate }
+    "$aggregate($column)"
+}
+
+fn add_metric(mut projection: Projection, spec: std.json.DocNode, request: MetricSource)
+    fails { Failure } {
+    let .Some(items) = spec.get("metrics") else { return }
+    let .Some(metric) = items.at(request.index) else { return }
+    let saved = read_text(metric, "saved")
+    if saved == "" {
+        add_field(mut projection, aggregate_expression(metric)?, default_label(metric))
+        return
+    }
+    let parsed = parse_stored(request.dataset)?
+    let expression = saved_expression(parsed.root(), saved)?
+    add_field(mut projection, "($expression\n)", saved)
+}
+
+pub struct MetricSource {
+    pub dataset: str
+    pub index: u64
+}
+
+fn add_metrics(mut projection: Projection, spec: std.json.DocNode, dataset: str)
+    fails { Failure } {
+    for index in 0..count_items(spec, "metrics")? {
+        add_metric(mut projection, spec, MetricSource { dataset: dataset.clone(), index: index })?
+    }
+}
