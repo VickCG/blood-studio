@@ -16,7 +16,7 @@ A local-first workspace for exploring data and monitoring [Blood ETL](https://gi
 
 ### HTTP API
 
-The API reaches further than the desktop app: CSV upload into a new table, saved queries, query history, datasets, chart data with group by, time grains, aggregates and filters, saved dashboards and alerts, rejected rows of a run, and optional admin and viewer tokens. No user interface for these ships yet.
+The API reaches further than the desktop app: CSV, TSV and JSON Lines upload into a new table, saved queries, query history, datasets, chart data with group by, time grains, aggregates and filters, saved dashboards and alerts, rejected rows of a run, and optional admin and viewer tokens. No user interface for these ships yet.
 
 ## Build
 

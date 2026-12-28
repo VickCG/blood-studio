@@ -21,8 +21,9 @@ fn check_origin(req: http.Request) fails { Failure } {
 fn check_content_type(req: http.Request) fails { Failure } {
     if req.method() == .Get || req.method() == .Delete { return }
     let kind = req.header("content-type") ?? ""
-    if kind.starts_with("application/json") || kind.starts_with("text/csv") { return }
-    fail Failure { status: 415, code: "E_CONTENT_TYPE", message: "send JSON or CSV" }
+    if kind.starts_with("application/json") || kind.starts_with("application/x-ndjson") { return }
+    if kind.starts_with("text/csv") || kind.starts_with("text/tab-separated-values") { return }
+    fail Failure { status: 415, code: "E_CONTENT_TYPE", message: "send JSON, CSV, TSV or JSON Lines" }
 }
 
 fn matches_token(given: str, expected: str) -> bool {

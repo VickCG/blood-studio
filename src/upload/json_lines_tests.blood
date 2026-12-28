@@ -1,0 +1,29 @@
+namespace studio
+
+fn table_of(text: str) -> TableData fails { Failure } {
+    let data = std.bytes.of_str(text)
+    read_json_lines(data.view_of())?
+}
+
+fn is_refused(text: str) -> bool {
+    let refused = try table_of(text)
+    if refused is .Err(error) { return error.code == "E_JSONL" }
+    false
+}
+
+test "JSON lines keep nulls, text digits and number kinds apart" {
+    let data = table_of("{\"code\":\"001\",\"count\":5,\"price\":1.5}\n{\"price\":2,\"code\":\"\",\"count\":null}\n")?
+    assert data.shape.rows == 2
+    assert data.shape.kinds[0] == .Text
+    assert data.shape.kinds[1] == .Integer
+    assert data.shape.kinds[2] == .Real
+}
+
+test "JSON lines that would change meaning are refused" {
+    assert is_refused("{\"id\":1}\n{\"id\":\"1\"}\n")
+    assert is_refused("{\"id\":1}\n{\"id\":1,\"extra\":2}\n")
+    assert is_refused("{\"id\":1,\"name\":2}\n{\"id\":1,\"id\":2}\n")
+    assert is_refused("{\"id\":1,\"ID\":2}\n")
+    assert is_refused("[1]\n")
+    assert is_refused("")
+}

@@ -1,8 +1,8 @@
 namespace studio
 
-fn shape_of(text: str) -> CsvShape fails { Failure } {
+fn shape_of(text: str) -> TableShape fails { Failure } {
     let data = std.bytes.of_str(text)
-    scan_shape(data.view_of())?
+    scan_shape(data.view_of(), csv.Options.rfc4180())?
 }
 
 test "codes with leading zeros stay text" {

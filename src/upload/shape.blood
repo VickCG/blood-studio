@@ -1,6 +1,6 @@
 namespace studio
 
-pub struct CsvShape {
+pub struct TableShape {
     pub names: Vec<str>
     pub kinds: Vec<ColumnKind>
     pub rows: u64
@@ -18,43 +18,58 @@ fn decode_field(field: [u8]) -> str fails { Failure } {
     }
 }
 
-fn next_row(mut cursor: csv.Cursor, data: [u8], mut record: csv.OwnedRecord)
+pub struct RecordReader {
+    pub cursor: csv.Cursor
+    pub options: csv.Options
+}
+
+fn open_reader(data: [u8], options: csv.Options) -> RecordReader {
+    RecordReader { cursor: csv.Cursor.new(csv.bom_len(data), 1), options: options }
+}
+
+fn next_row(mut reader: RecordReader, data: [u8], mut record: csv.OwnedRecord)
     -> bool fails { Failure } {
     try {
-        cursor.next_record(data, csv.Options.rfc4180(), mut record)?.is_some()
+        reader.cursor.next_record(data, reader.options, mut record)?.is_some()
     } catch {
-        _ => { fail reject_csv("malformed CSV quoting") }
+        _ => { fail reject_csv("malformed quoting") }
     }
 }
 
-fn scan_shape(data: [u8]) -> CsvShape fails { Failure } {
-    let cursor = csv.Cursor.new(csv.bom_len(data), 1)
+fn scan_shape(data: [u8], options: csv.Options) -> TableShape fails { Failure } {
+    let reader = open_reader(data, options)
     let record = csv.OwnedRecord.new()
-    if !next_row(mut cursor, data, mut record)? { fail reject_csv("the file is empty") }
+    if !next_row(mut reader, data, mut record)? { fail reject_csv("the file is empty") }
 
     let shape = read_header(record)?
-    while next_row(mut cursor, data, mut record)? {
+    while next_row(mut reader, data, mut record)? {
         observe_record(mut shape, record)?
     }
     shape
 }
 
-fn read_header(record: csv.OwnedRecord) -> CsvShape fails { Failure } {
-    if record.len() > MAX_CSV_COLUMNS { fail reject_csv("too many columns") }
-    let shape = CsvShape { names: [], kinds: [], rows: 0 }
-    let seen: Map<str, u64> = std.Map.new()
+fn read_header(record: csv.OwnedRecord) -> TableShape fails { Failure } {
+    let names: Vec<str> = []
     for index in 0..record.len() {
-        let name = decode_field(record.field(index))?
-        let folded = std.text.ascii_lower_str(name)
-        if name == "" || seen.contains_str(folded) { fail reject_csv("column names must be unique and not empty") }
-        seen.insert(move folded, index)
-        shape.names.push(move name)
-        shape.kinds.push(.Empty)
+        names.push(decode_field(record.field(index))?)
     }
-    shape
+    start_shape(move names)?
 }
 
-fn observe_record(mut shape: CsvShape, record: csv.OwnedRecord) fails { Failure } {
+fn start_shape(move names: Vec<str>) -> TableShape fails { Failure } {
+    if names.len() > MAX_CSV_COLUMNS { fail reject_csv("too many columns") }
+    let kinds: Vec<ColumnKind> = []
+    let seen: Map<str, u64> = std.Map.new()
+    for index in 0..names.len() {
+        let folded = std.text.ascii_lower_str(names[index])
+        if folded == "" || seen.contains_str(folded) { fail reject_csv("column names must be unique and not empty") }
+        seen.insert(move folded, index)
+        kinds.push(.Empty)
+    }
+    TableShape { names: move names, kinds: move kinds, rows: 0 }
+}
+
+fn observe_record(mut shape: TableShape, record: csv.OwnedRecord) fails { Failure } {
     shape.rows += 1
     if record.len() != shape.names.len() {
         fail reject_csv("data row ${shape.rows} has ${record.len()} fields, expected ${shape.names.len()}")
