@@ -10,9 +10,9 @@ An item is checked only after it has been built and tested.
 - [x] The desktop app builds and opens under a virtual display
 - [x] Source and `package.lock` are in git
 - [x] CI runs on GitHub
-- [ ] A result and the run list are bounded by bytes while they are written
+- [x] A result and the run list are bounded by bytes while they are written
 - [x] A test proves that SQL Lab cannot change a database, including `ATTACH` and `PRAGMA`
-- [ ] Databases from untrusted sources are opened with a random hash key
+- [x] Databases from untrusted sources are opened with a random hash key
 - [x] Integration tests no longer depend on web assets
 - [x] README describes the desktop app, how to build it and its limits
 
