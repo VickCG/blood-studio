@@ -65,6 +65,16 @@ fn emit_fields(mut out: std.bytes.Bytes, names: [str], row: bsqlite.OutRow) {
     out.push_byte('}')
 }
 
+fn emit_records(mut out: std.bytes.Bytes, names: [str], found: bsqlite.RowSet) fails { Failure } {
+    out.push_byte('[')
+    for index in 0..found.rows.len() {
+        if index > 0 { out.push_byte(',') }
+        emit_fields(mut out, names, found.rows[index])
+        if out.len() > MAX_RESULT_BYTES { fail reject_oversized("too many runs to list") }
+    }
+    out.push_byte(']')
+}
+
 fn list_pipeline_runs(settings: Settings) -> str needs { std.sys.Fs } fails { Failure } {
     let limit = bsqlite.OwnedVal.Int(MAX_HISTORY_ROWS.to_i64())
     let found = query_store(settings, StoreRequest { sql: SELECT_PIPELINE_RUNS, params: [limit] })?
@@ -74,12 +84,8 @@ fn list_pipeline_runs(settings: Settings) -> str needs { std.sys.Fs } fails { Fa
     let out = std.bytes.Bytes.new()
     out.push_str("{\"summary\":")
     emit_fields(mut out, SUMMARY_FIELDS, summary.rows[0])
-    out.push_str(",\"runs\":[")
-    for index in 0..found.rows.len() {
-        if index > 0 { out.push_byte(',') }
-        emit_fields(mut out, RUN_FIELDS, found.rows[index])
-        if out.len() > MAX_RESULT_BYTES { fail reject_oversized("too many runs to list") }
-    }
-    out.push_str("]}")
+    out.push_str(",\"runs\":")
+    emit_records(mut out, RUN_FIELDS, found)?
+    out.push_byte('}')
     finish_json(move out)?
 }

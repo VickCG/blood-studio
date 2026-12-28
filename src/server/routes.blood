@@ -21,6 +21,8 @@ const ROUTE_TABLE_INFO: u32 = 29
 const ROUTE_UPLOAD_TSV: u32 = 30
 const ROUTE_UPLOAD_JSON_LINES: u32 = 31
 const ROUTE_PIPELINE_RUNS: u32 = 32
+const ROUTE_PIPELINE_COMPARISON: u32 = 33
+const ROUTE_PIPELINE_ALERTS: u32 = 34
 const FIRST_ADMIN_ROUTE: u32 = 20
 
 fn register_public(mut builder: http.RouterBuilder) fails { http.RouteConflict } {
@@ -46,6 +48,8 @@ fn register_admin(mut builder: http.RouterBuilder) fails { http.RouteConflict } 
     builder.add(.Post, "/api/query", ROUTE_QUERY)?
     builder.add(.Get, "/api/history", ROUTE_HISTORY)?
     builder.add(.Get, "/api/pipeline-runs", ROUTE_PIPELINE_RUNS)?
+    builder.add(.Get, "/api/pipeline-runs/{first}/against/{second}", ROUTE_PIPELINE_COMPARISON)?
+    builder.add(.Get, "/api/pipeline-alerts", ROUTE_PIPELINE_ALERTS)?
     builder.add(.Post, "/api/objects/{kind}", ROUTE_OBJECT_CREATE)?
     builder.add(.Put, "/api/objects/{kind}/{id}", ROUTE_OBJECT_UPDATE)?
     builder.add(.Delete, "/api/objects/{kind}/{id}", ROUTE_OBJECT_DELETE)?

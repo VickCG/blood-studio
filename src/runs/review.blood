@@ -1,0 +1,54 @@
+namespace studio
+
+const SELECT_PIPELINE_RUN: str = "SELECT id, plan, started, status, exit_code, duration_ms, rows, rejected, filtered, error, CASE WHEN duration_ms > 0 THEN rows * 1000 / duration_ms END FROM pipeline_runs WHERE id = ?1"
+const SELECT_PIPELINE_CHANGE: str = "SELECT b.duration_ms - a.duration_ms, b.rows - a.rows, b.rejected - a.rejected, b.filtered - a.filtered, CASE WHEN b.duration_ms > 0 THEN b.rows * 1000 / b.duration_ms END - CASE WHEN a.duration_ms > 0 THEN a.rows * 1000 / a.duration_ms END, a.plan = b.plan FROM pipeline_runs AS a JOIN pipeline_runs AS b ON b.id = ?2 WHERE a.id = ?1"
+const SELECT_PIPELINE_ALERTS: str = "WITH completed AS (SELECT plan, max(id) AS id FROM pipeline_runs WHERE status IN ('succeeded', 'rejected') GROUP BY plan), failing AS (SELECT r.plan AS plan, max(r.id) AS id, count(*) AS times FROM pipeline_runs AS r LEFT JOIN completed AS c ON c.plan = r.plan WHERE r.status = 'failed' AND r.id > coalesce(c.id, 0) GROUP BY r.plan) SELECT p.id, p.plan, p.started, p.exit_code, p.error, f.times FROM failing AS f JOIN pipeline_runs AS p ON p.id = f.id ORDER BY p.id DESC LIMIT ?1"
+
+const CHANGE_FIELDS: [str; 5] = ["durationMs", "rows", "rejected", "filtered", "rowsPerSecond"]
+const SAME_PLAN_COLUMN: u64 = 5
+const ALERT_FIELDS: [str; 6] = ["runId", "plan", "started", "exitCode", "error", "failures"]
+
+fn load_run(settings: Settings, id: i64)
+    -> bsqlite.RowSet needs { std.sys.Fs } fails { Failure } {
+    let request = StoreRequest { sql: SELECT_PIPELINE_RUN, params: [bsqlite.OwnedVal.Int(id)] }
+    let found = query_store(settings, request)?
+    if found.rows.len() == 0 { fail reject_missing("unknown run") }
+    found
+}
+
+fn is_same_plan(change: bsqlite.OutRow) -> bool {
+    match change.vals[SAME_PLAN_COLUMN] {
+        .Int(value) => value == 1
+        _ => false
+    }
+}
+
+fn compare_runs(settings: Settings, first: i64, second: i64)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    let before = load_run(settings, first)?
+    let after = load_run(settings, second)?
+    let request = StoreRequest {
+        sql: SELECT_PIPELINE_CHANGE,
+        params: [bsqlite.OwnedVal.Int(first), bsqlite.OwnedVal.Int(second)]
+    }
+    let change = query_store(settings, request)?
+    if change.rows.len() == 0 { fail reject_storage() }
+
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"samePlan\":${is_same_plan(change.rows[0])},\"first\":")
+    emit_fields(mut out, RUN_FIELDS, before.rows[0])
+    out.push_str(",\"second\":")
+    emit_fields(mut out, RUN_FIELDS, after.rows[0])
+    out.push_str(",\"change\":")
+    emit_fields(mut out, CHANGE_FIELDS, change.rows[0])
+    out.push_byte('}')
+    finish_json(move out)?
+}
+
+fn list_pipeline_alerts(settings: Settings) -> str needs { std.sys.Fs } fails { Failure } {
+    let limit = bsqlite.OwnedVal.Int(MAX_HISTORY_ROWS.to_i64())
+    let found = query_store(settings, StoreRequest { sql: SELECT_PIPELINE_ALERTS, params: [limit] })?
+    let out = std.bytes.Bytes.new()
+    emit_records(mut out, ALERT_FIELDS, found)?
+    finish_json(move out)?
+}

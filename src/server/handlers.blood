@@ -67,11 +67,29 @@ fn handle_data(settings: Settings, call: Call)
 fn handle_change(settings: Settings, call: Call)
     -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     if call.route == ROUTE_HISTORY { return list_history(settings)? }
-    if call.route == ROUTE_PIPELINE_RUNS { return list_pipeline_runs(settings)? }
     if call.route == ROUTE_OBJECT_CREATE { return create_object(settings, read_draft(call)?)? }
     if call.route == ROUTE_OBJECT_DELETE { return delete_object(settings, object_key(call)?)? }
     if call.route == ROUTE_OBJECT_UPDATE {
         return update_object(settings, read_draft(call)?, object_key(call)?.id)?
+    }
+    handle_monitoring(settings, call)?
+}
+
+fn read_run_id(text: str) -> i64 fails { Failure } {
+    try {
+        std.num.parse_i64(text)?
+    } catch {
+        std.Malformed { .. } => { fail reject_missing("unknown run") }
+        std.Overflow { .. } => { fail reject_missing("unknown run") }
+    }
+}
+
+fn handle_monitoring(settings: Settings, call: Call)
+    -> str needs { std.sys.Fs } fails { Failure } {
+    if call.route == ROUTE_PIPELINE_RUNS { return list_pipeline_runs(settings)? }
+    if call.route == ROUTE_PIPELINE_ALERTS { return list_pipeline_alerts(settings)? }
+    if call.route == ROUTE_PIPELINE_COMPARISON {
+        return compare_runs(settings, read_run_id(call.kind)?, read_run_id(call.id)?)?
     }
     fail reject_missing("unknown route")
 }

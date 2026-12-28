@@ -87,10 +87,10 @@ sys.exit(1)
 """
 
 
-def run_plan(directory, mode, etl):
-    plan = directory / f"{mode}.json"
-    plan.write_text(mode)
-    command = [BINARY, "run", str(plan), "--data", str(directory / "data"), "--etl", str(etl)]
+def run_plan(directory, mode, etl, plan=None):
+    plan = plan or f"{directory}/{mode}.json"
+    Path(plan).write_text(mode)
+    command = [BINARY, "run", plan, "--data", str(directory / "data"), "--etl", str(etl)]
     environment = {**os.environ, "STUDIO_TOKEN": "synthetic-token"}
     return subprocess.run(command, env=environment, capture_output=True, text=True, timeout=30)
 
@@ -367,6 +367,37 @@ class PipelineRunTest(unittest.TestCase):
                 status, result = call(base, "GET", "/api/pipeline-runs")
             self.assertEqual(200, status, result)
             self.check_record(result)
+
+    def test_alerts_clear_and_runs_compare(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            make_fixture(directory)
+            etl = directory / "fake-etl"
+            etl.write_text(FAKE_ETL)
+            etl.chmod(0o755)
+            with studio(directory) as base:
+                self.check_alerts(directory, etl, base)
+                self.check_comparison(directory, etl, base)
+
+    def check_alerts(self, directory, etl, base):
+        plan = f"{directory}/nightly.json"
+        run_plan(directory, "broken", etl, plan)
+        run_plan(directory, "broken", etl, f"{directory}/./nightly.json")
+        alerts = call(base, "GET", "/api/pipeline-alerts")[1]
+        self.assertEqual([(plan, 2, 2)], [(a["plan"], a["failures"], a["runId"]) for a in alerts], alerts)
+        run_plan(directory, "ok", etl, plan)
+        self.assertEqual((200, []), call(base, "GET", "/api/pipeline-alerts"))
+
+    def check_comparison(self, directory, etl, base):
+        run_plan(directory, "rejects", etl)
+        status, result = call(base, "GET", "/api/pipeline-runs/3/against/4")
+        self.assertEqual(200, status, result)
+        self.assertEqual((False, -2, 2), (result["samePlan"], result["change"]["rows"],
+                                          result["change"]["rejected"]))
+        self.assertIsNone(result["change"]["filtered"])
+        self.assertEqual((3, 4), (result["first"]["id"], result["second"]["id"]))
+        for missing in ("/api/pipeline-runs/3/against/99", "/api/pipeline-runs/x/against/3"):
+            self.assertEqual(404, call(base, "GET", missing)[0], missing)
 
     def check_exit_codes(self, directory, etl):
         for mode, expected in (("ok", 0), ("rejects", 3), ("broken", 1)):

@@ -49,6 +49,8 @@ This needs no change to Blood ETL and no write to its checkpoint files. It uses 
 
 The integration tests use a stand-in program. A local Blood ETL build was also run by hand on Linux x86-64, with version 2 pipeline plans that succeeded, rejected a row and failed validation. Status, exit code, counts and error line were recorded as above, and `rows` counts input rows, including filtered and rejected ones. Job, stream and table plans have not been tried.
 
+A failure alert is derived from the history and is not stored. A plan has one while it has a failed run newer than its last completed run, where completed means succeeded or rejected. A run left as `running` neither raises nor clears it. A plan that stops being run keeps its alert.
+
 ## Changes to propose to Blood ETL
 
 In order of value:

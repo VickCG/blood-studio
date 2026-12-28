@@ -117,7 +117,7 @@ fn run_plan(settings: Settings, plan: str)
     -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Failure } {
     if !is_file(plan) { fail reject_missing("the plan file does not exist") }
     let command = plan_command(settings, plan)?
-    let id = open_run(settings, plan)?
+    let id = open_run(settings, std.path.normalize(plan))?
     let outcome = launch_etl(command)
     close_run(settings, id, outcome)?
 

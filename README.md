@@ -63,6 +63,10 @@ The desktop app needs an X11 or Wayland session. The server listens on `http://1
 
 Studio starts `blood-etl run` in the folder of the plan, waits for it and records the result in `DIR/.studio.db`. `--etl` takes a command on `PATH` or an absolute path, and defaults to `blood-etl`. The exit code is the one Blood ETL returned. `GET /api/pipeline-runs` returns the recorded runs and their totals to an admin. The API cannot start a run.
 
+`GET /api/pipeline-runs/{first}/against/{second}` returns two runs and what changed between them. A change is null when either run lacks the number. `GET /api/pipeline-alerts` lists each plan that has failed since it last completed, with the number of failures. No message is sent, and the desktop app does not show alerts or comparisons yet.
+
+A pipeline is identified by its plan path. `./plan.json` and `plan.json` are the same plan, but a relative and an absolute path to one file count as two.
+
 Blood ETL receives only `PATH`, `HOME` and the PostgreSQL connection variables, never the Studio tokens.
 
 | Environment variable | Meaning |
